@@ -1,0 +1,25 @@
+{
+  "name": "@copilot/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node --enable-source-maps dist/main.js",
+    "dev": "tsc -b && node --enable-source-maps --env-file-if-exists=../../.env --watch dist/main.js"
+  },
+  "dependencies": {
+    "@copilot/contracts": "0.0.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.3",
+    "@types/express": "^5.0.0",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2"
+  }
+}

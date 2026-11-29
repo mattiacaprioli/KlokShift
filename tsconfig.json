@@ -16,5 +16,5 @@
     "expo-env.d.ts",
     "nativewind-env.d.ts"
   ],
-  "exclude": ["supabase/functions", "tests", "cypress", "cypress.config.ts", "web", "web-site"]
+  "exclude": ["supabase/functions", "tests", "cypress", "cypress.config.ts", "web", "web-site", "copilot"]
 }

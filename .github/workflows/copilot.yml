@@ -1,0 +1,44 @@
+name: Copilot
+
+# Gira solo quando cambia il Copilot: l'app e la dashboard hanno la loro CI (ci.yml).
+on:
+  pull_request:
+    paths:
+      - "copilot/**"
+      - ".github/workflows/copilot.yml"
+  push:
+    branches: [main]
+    paths:
+      - "copilot/**"
+      - ".github/workflows/copilot.yml"
+
+concurrency:
+  group: copilot-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: copilot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: copilot/.nvmrc
+          cache: yarn
+          cache-dependency-path: copilot/yarn.lock
+
+      - name: Dipendenze
+        run: yarn install --frozen-lockfile
+
+      - name: Type-check e build
+        run: yarn build
+
+      - name: Test
+        run: yarn test
