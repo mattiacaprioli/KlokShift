@@ -63,6 +63,11 @@ Tutto sul Mac, niente di remoto: Supabase completo (Auth, REST, migration), Olla
 5. Nella dashboard: registrati (in locale nessuna email da confermare), crea azienda e sede, aggiungi qualcuno al team
    e qualche turno. Poi apri **Copilot**.
 
+**Dati demo**: `copilot/local/seed-demo.sql` (azienda, 2 sedi, team, turni, ore, un'assenza), per un utente già registrato:
+```bash
+docker exec -i supabase_db_klokshift-copilot-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -v email=tua@email.it < copilot/local/seed-demo.sql
+```
 Per fermare tutto: `yarn supabase --workdir copilot/local stop`.
 
 ## Regole

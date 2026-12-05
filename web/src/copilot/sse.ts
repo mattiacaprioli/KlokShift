@@ -31,15 +31,22 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGen
   }
 }
 
+/**
+ * Un evento è `event: <tipo>` + `data: <json senza il tipo>` (come lo scrive
+ * encodeSseEvent nel servizio): il tipo si rimette nel payload prima di validare.
+ */
 function parseBlock(block: string): SseEvent | null {
-  const data = block
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).replace(/^ /, ""))
-    .join("\n");
-  if (!data) return null;
+  let type: string | undefined;
+  const data: string[] = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) type = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (data.length === 0) return null;
   try {
-    const parsed = sseEventSchema.safeParse(JSON.parse(data));
+    const payload: unknown = JSON.parse(data.join("\n"));
+    if (typeof payload !== "object" || payload === null) return null;
+    const parsed = sseEventSchema.safeParse(type ? { ...payload, type } : payload);
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

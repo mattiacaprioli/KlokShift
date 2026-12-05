@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeSseEvent, type SseEvent } from "../../web/src/copilot/contracts";
 import { readSseEvents } from "../../web/src/copilot/sse";
 
 /** Un body che arriva a pezzi, come dalla rete. */
@@ -19,6 +20,21 @@ async function collect(body: ReadableStream<Uint8Array>) {
 }
 
 describe("readSseEvents", () => {
+  it("legge esattamente quello che scrive il server (encodeSseEvent)", async () => {
+    // Il test che mancava: fino al 05/12 i casi qui sotto erano scritti a mano con il
+    // tipo dentro `data`, il server invece lo mette in `event:`. Tutti gli eventi
+    // venivano scartati e la chat mostrava «risposta interrotta».
+    const sent: SseEvent[] = [
+      { type: "meta", conversationId: "c-1", messageId: "m-1" },
+      { type: "tool_start", tool: "klokshift_list_shifts", label: "Controllo i turni" },
+      { type: "tool_end", tool: "klokshift_list_shifts", ok: true },
+      { type: "token", text: "Lavorano Emma e Luca." },
+      { type: "error", code: "too_many_steps", message: "Troppe ricerche." },
+      { type: "done" },
+    ];
+    expect(await collect(bodyOf(...sent.map(encodeSseEvent)))).toEqual(sent);
+  });
+
   it("legge più eventi nello stesso pezzo", async () => {
     const events = await collect(
       bodyOf('event: token\ndata: {"type":"token","text":"Ciao"}\n\nevent: done\ndata: {"type":"done"}\n\n'),
