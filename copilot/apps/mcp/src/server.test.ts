@@ -36,7 +36,7 @@ const shiftRow = (venueId: string) => ({
   positions_total: 3,
   positions_filled: 1,
   requirements: [{ role_id: "r-1", count: 2, role: { name: "Sala" } }],
-  assignments: [{ id: "a-1", status: "assigned", role_id: "r-1", venue_member_id: "vm-1" }],
+  people: [{ status: "assigned", role: { name: "Sala" }, venue_member: { member: { display_name: "Giulia Rossi" } } }],
 });
 
 /** Un finto Supabase: risponde per percorso e registra le richieste ai turni. */
@@ -122,6 +122,15 @@ describe("tool MCP: sedi e turni", () => {
     expect((result.structuredContent as { shifts: { draft: boolean }[] }).shifts[0]!.draft).toBe(true);
   });
 
+  it("list_shifts dice già chi lavora: nome e ruolo, niente altri dati personali", async () => {
+    const fake = await connect();
+    const result = await client.callTool({ name: "list_shifts", arguments: { venueId: CENTRO, from: "2026-12-07", to: "2026-12-13" } });
+    const shift = (result.structuredContent as { shifts: { people: unknown[] }[] }).shifts[0]!;
+    expect(shift.people).toEqual([{ name: "Giulia Rossi", role: "Sala", status: "assigned" }]);
+    expect(fake.shiftRequests[0]!.searchParams.get("select")).toContain("display_name");
+    expect(fake.shiftRequests[0]!.searchParams.get("select")).not.toMatch(/email|phone/);
+  });
+
   it("list_shifts rifiuta più di 31 giorni", async () => {
     await connect();
     const result = await client.callTool({ name: "list_shifts", arguments: { venueId: CENTRO, from: "2026-12-01", to: "2027-01-15" } });
@@ -138,8 +147,8 @@ describe("tool MCP: sedi e turni", () => {
   it("get_shift restituisce posti per ruolo e assegnati", async () => {
     await connect();
     const result = await client.callTool({ name: "get_shift", arguments: { shiftId: TURNO } });
-    const shift = (result.structuredContent as { shift: { requirements: unknown[]; assignments: unknown[] } }).shift;
+    const shift = (result.structuredContent as { shift: { requirements: unknown[]; people: unknown[] } }).shift;
     expect(shift.requirements).toEqual([{ roleId: "r-1", role: "Sala", count: 2 }]);
-    expect(shift.assignments).toHaveLength(1);
+    expect(shift.people).toEqual([{ name: "Giulia Rossi", role: "Sala", status: "assigned" }]);
   });
 });

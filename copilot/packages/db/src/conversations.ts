@@ -1,0 +1,119 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// Lo storico delle chat del Copilot (migration copilot_conversations).
+// Lettura dalle tabelle con la RLS, scrittura solo con le RPC (ADR-0011).
+// Sempre con il client dell'utente: chi non gestisce più la sede non vede più nulla.
+
+export type MessageRole = "user" | "assistant";
+export type MessageStatus = "complete" | "error" | "aborted";
+
+export interface Conversation {
+  id: string;
+  venueId: string;
+  title: string | null;
+  createdAt: string;
+  lastMessageAt: string;
+}
+
+export interface StoredMessage {
+  id: string;
+  role: MessageRole;
+  content: string;
+  status: MessageStatus;
+  createdAt: string;
+}
+
+export type ConversationErrorCode = "not_allowed" | "workspace_read_only";
+
+/** Il database ha detto no: sede non gestita, chat non tua, azienda in sola lettura. */
+export class ConversationError extends Error {
+  constructor(readonly code: ConversationErrorCode) {
+    super(code);
+    this.name = "ConversationError";
+  }
+}
+
+export interface ConversationStore {
+  create(venueId: string): Promise<string>;
+  /** null se non esiste o non è (più) tua: per chi chiede è lo stesso. */
+  get(id: string): Promise<Conversation | null>;
+  /** Gli ultimi `limit` messaggi, dal più vecchio al più nuovo. */
+  messages(id: string, limit: number): Promise<StoredMessage[]>;
+  addMessage(id: string, role: MessageRole, content: string, status?: MessageStatus): Promise<string>;
+}
+
+function fail(error: { message: string }): never {
+  if (error.message === "not_allowed" || error.message === "workspace_read_only") {
+    throw new ConversationError(error.message);
+  }
+  throw new Error(`Supabase: ${error.message}`);
+}
+
+interface ConversationRow {
+  id: string;
+  venue_id: string;
+  title: string | null;
+  created_at: string;
+  last_message_at: string;
+}
+
+interface MessageRow {
+  id: string;
+  role: MessageRole;
+  content: string;
+  status: MessageStatus;
+  created_at: string;
+}
+
+export function createConversationStore(supabase: SupabaseClient): ConversationStore {
+  return {
+    async create(venueId) {
+      const { data, error } = await supabase.rpc("create_copilot_conversation", { p_venue: venueId });
+      if (error) fail(error);
+      return data as string;
+    },
+
+    async get(id) {
+      const { data, error } = await supabase
+        .from("ai_conversations")
+        .select("id, venue_id, title, created_at, last_message_at")
+        .eq("id", id)
+        .maybeSingle<ConversationRow>();
+      if (error) fail(error);
+      if (!data) return null;
+      return {
+        id: data.id,
+        venueId: data.venue_id,
+        title: data.title,
+        createdAt: data.created_at,
+        lastMessageAt: data.last_message_at,
+      };
+    },
+
+    async messages(id, limit) {
+      // I più recenti dal database, poi in ordine di lettura.
+      const { data, error } = await supabase
+        .from("ai_messages")
+        .select("id, role, content, status, created_at")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: false })
+        .limit(limit)
+        .returns<MessageRow[]>();
+      if (error) fail(error);
+      return (data ?? [])
+        .reverse()
+        .map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status, createdAt: m.created_at }));
+    },
+
+    async addMessage(id, role, content, status = "complete") {
+      const { data, error } = await supabase.rpc("add_copilot_message", {
+        p_conversation: id,
+        p_role: role,
+        p_content: content,
+        p_status: status,
+      });
+      if (error) fail(error);
+      return data as string;
+    },
+  };
+}

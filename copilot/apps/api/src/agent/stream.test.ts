@@ -1,0 +1,111 @@
+import type { SseEvent } from "@copilot/contracts";
+import { tool } from "@langchain/core/tools";
+import { FakeToolCallingModel } from "langchain";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ERRORS, isUngroundedAnswer, streamCopilotReply } from "./stream.js";
+
+const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
+  name: "klokshift_list_venues",
+  description: "Le sedi gestite",
+  schema: z.object({}),
+});
+const call = (id: string) => [{ name: "klokshift_list_venues", args: {}, id }];
+
+function fakeTools() {
+  const state = { closed: 0, tokens: [] as string[] };
+  const openTools = async (token: string) => {
+    state.tokens.push(token);
+    return { tools: [listVenues], close: async () => void state.closed++ };
+  };
+  return { state, openTools };
+}
+
+async function collect(events: AsyncIterable<SseEvent>) {
+  const out: SseEvent[] = [];
+  for await (const e of events) out.push(e);
+  return out;
+}
+
+const input = { conversationId: "conv-1", venueId: "v1", history: [], text: "Quali sedi gestisco?", token: "token-di-anna", signal: new AbortController().signal };
+
+describe("streamCopilotReply", () => {
+  it("meta, poi il tool con la sua etichetta, poi il testo, poi done", async () => {
+    const { state, openTools } = fakeTools();
+    const model = new FakeToolCallingModel({ toolCalls: [call("c1"), []] });
+
+    const events = await collect(streamCopilotReply(input, { model, openTools }));
+    const types = events.map((e) => e.type);
+
+    expect(events[0]).toMatchObject({ type: "meta", conversationId: "conv-1" });
+    expect(events).toContainEqual({ type: "tool_start", tool: "klokshift_list_venues", label: "Guardo le sedi" });
+    expect(events).toContainEqual({ type: "tool_end", tool: "klokshift_list_venues", ok: true });
+    expect(types).toContain("token");
+    expect(types.indexOf("tool_end")).toBeLessThan(types.lastIndexOf("token"));
+    expect(types.at(-1)).toBe("done");
+    expect(state.tokens).toEqual(["token-di-anna"]); // il server MCP riceve il token dell'utente
+    expect(state.closed).toBe(1); // la connessione si chiude sempre
+  });
+
+  it("se il server MCP non risponde: errore chiaro, nessuna risposta inventata", async () => {
+    const model = new FakeToolCallingModel({ toolCalls: [[]] });
+    const openTools = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+
+    const events = await collect(streamCopilotReply(input, { model, openTools }));
+
+    expect(events.map((e) => e.type)).toEqual(["meta", "error", "done"]);
+    expect(events[1]).toEqual({ type: "error", code: "mcp_unavailable", message: ERRORS.mcp_unavailable });
+  });
+
+  it("se il modello vuole troppi tool, si ferma e lo dice", async () => {
+    const { state, openTools } = fakeTools();
+    const model = new FakeToolCallingModel({ toolCalls: Array.from({ length: 20 }, (_, i) => call(`c${i}`)) });
+
+    const events = await collect(streamCopilotReply(input, { model, openTools }));
+
+    expect(events).toContainEqual({ type: "error", code: "too_many_steps", message: ERRORS.too_many_steps });
+    expect(events.at(-1)).toEqual({ type: "done" });
+    expect(state.closed).toBe(1);
+  });
+
+  it("una risposta sui dati senza nessuno strumento non passa: al suo posto un errore", async () => {
+    const { state, openTools } = fakeTools();
+    // Il modello finto risponde subito, senza tool: ripete prompt e domanda (che parlano di turni).
+    const model = new FakeToolCallingModel({ toolCalls: [[]] });
+    const logs: unknown[] = [];
+
+    const events = await collect(
+      streamCopilotReply({ ...input, text: "Dimmi chi lavora sabato." }, { model, openTools, logToolCall: (e) => logs.push(e) }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual(["meta", "error", "done"]);
+    expect(events[1]).toEqual({ type: "error", code: "ungrounded", message: ERRORS.ungrounded });
+    expect(logs).toEqual([]);
+    expect(state.closed).toBe(1);
+  });
+
+  it("ogni tool chiamato finisce nel log, con la conversazione", async () => {
+    const { openTools } = fakeTools();
+    const model = new FakeToolCallingModel({ toolCalls: [call("c1"), []] });
+    const logs: unknown[] = [];
+
+    await collect(streamCopilotReply(input, { model, openTools, logToolCall: (e) => logs.push(e) }));
+
+    expect(logs).toEqual([expect.objectContaining({ event: "copilot.tool_call", tool: "klokshift_list_venues", ok: true, conversationId: "conv-1" })]);
+  });
+});
+
+describe("isUngroundedAnswer", () => {
+  it("blocca le affermazioni sui dati", () => {
+    expect(isUngroundedAnswer("Nella sede Porto non ci sono turni sabato.")).toBe(true);
+    expect(isUngroundedAnswer("Giulia ha lavorato 32 ore.")).toBe(true);
+  });
+
+  it("lascia passare saluti e domande di chiarimento", () => {
+    expect(isUngroundedAnswer("Ciao! Come posso aiutarti?")).toBe(false);
+    expect(isUngroundedAnswer("Di quale sede vuoi vedere i turni?")).toBe(false);
+    expect(isUngroundedAnswer("Prego, a presto.")).toBe(false);
+  });
+});
