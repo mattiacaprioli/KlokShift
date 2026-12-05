@@ -18,7 +18,12 @@ function today(now: Date) {
   return { label, iso };
 }
 
-export function buildSystemPrompt(now: Date = new Date()): string {
+export interface PromptContext {
+  /** La sede su cui è aperta la conversazione. */
+  venueId?: string;
+}
+
+export function buildSystemPrompt(now: Date = new Date(), context: PromptContext = {}): string {
   const { label, iso } = today(now);
   const forbidden = GLOSSARY_FORBIDDEN.map((rule) => rule.label).join(", ");
 
@@ -27,7 +32,7 @@ Oggi è ${label} (${iso}), fuso orario ${TIME_ZONE}.
 
 Come lavori
 - Rispondi solo con i dati che ottieni dagli strumenti. Se non li hai, dillo: non inventare mai nomi, turni, ore o date.
-- Prima di rispondere su turni, team, assenze o ore usa lo strumento giusto. Per avere l'id di una sede parti da klokshift_list_venues.
+- Prima di rispondere su turni, team, assenze o ore usa lo strumento giusto. Per avere l'id di una sede parti da klokshift_list_venues.${context.venueId ? `\n- La conversazione è sulla sede con id ${context.venueId}: usala quando l'utente non ne nomina un'altra.` : ""}
 - Le date relative («venerdì», «la prossima settimana») le calcoli partendo da oggi.
 - Se uno strumento risponde che manca un permesso, spiega quale («Turni», «Team» o «Ore») e non riprovare con altri dati.
 - Di un'assenza dici solo che la persona è assente, mai il motivo.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SseEvent } from "@copilot/contracts";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import { AIMessage, AIMessageChunk, ToolMessage } from "langchain";
+import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain";
 import { createCopilotAgent } from "./agent.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
@@ -28,8 +28,16 @@ export const ERRORS = {
   internal_error: "Qualcosa è andato storto. Riprova tra poco.",
 } as const;
 
+export interface HistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface CopilotInput {
   conversationId: string;
+  venueId: string;
+  /** I messaggi precedenti, dal più vecchio. Senza la domanda nuova. */
+  history: HistoryMessage[];
   text: string;
   token: string;
   signal: AbortSignal;
@@ -58,10 +66,15 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
     const agent = createCopilotAgent({
       model: deps.model,
       tools: session.tools,
-      systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date()),
+      systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date(), { venueId: input.venueId }),
     });
     const stream = await agent.stream(
-      { messages: [{ role: "user", content: input.text }] },
+      {
+        messages: [
+          ...input.history.map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content))),
+          new HumanMessage(input.text),
+        ],
+      },
       { streamMode: ["messages", "updates"], signal: input.signal },
     );
 

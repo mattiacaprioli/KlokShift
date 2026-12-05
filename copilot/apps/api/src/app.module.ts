@@ -1,11 +1,18 @@
 import { Module } from "@nestjs/common";
 import { createChatModel, loadLlmConfig } from "@copilot/llm";
-import { verifyAccessToken } from "@copilot/db";
+import { createConversationStore, createUserClient, verifyAccessToken } from "@copilot/db";
 import { createRemoteJWKSet } from "jose";
 import { openKlokshiftTools } from "./agent/mcp-tools.js";
 import { streamCopilotReply } from "./agent/stream.js";
 import { SupabaseAuthGuard, TOKEN_VERIFIER, type TokenVerifier } from "./auth/supabase-auth.guard.js";
-import { COPILOT_RUNNER, CopilotController, type CopilotRunner } from "./copilot/copilot.controller.js";
+import { CopilotController } from "./copilot/copilot.controller.js";
+import {
+  CONVERSATION_STORES,
+  COPILOT_RUNNER,
+  type ConversationStores,
+  CopilotService,
+  type CopilotRunner,
+} from "./copilot/copilot.service.js";
 import { HealthController } from "./health.controller.js";
 
 function required(name: string): string {
@@ -18,6 +25,15 @@ function required(name: string): string {
   controllers: [HealthController, CopilotController],
   providers: [
     SupabaseAuthGuard,
+    CopilotService,
+    {
+      // Storico con il client dell'utente: valgono la sua RLS e le sue RPC.
+      provide: CONVERSATION_STORES,
+      useFactory: (): ConversationStores => {
+        const config = { url: required("SUPABASE_URL"), publishableKey: required("SUPABASE_PUBLISHABLE_KEY") };
+        return (token) => createConversationStore(createUserClient(config, token));
+      },
+    },
     {
       // Token verificato con le chiavi pubbliche del progetto Supabase (ADR-0002).
       provide: TOKEN_VERIFIER,

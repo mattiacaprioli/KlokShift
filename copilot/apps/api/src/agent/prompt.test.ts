@@ -38,4 +38,8 @@ describe("findGlossaryViolations", () => {
   it("un testo nel glossario non ha problemi", () => {
     expect(findGlossaryViolations("Venerdì in sede servono 3 persone del team, ruolo Sala")).toEqual([]);
   });
+  it("conosce la sede della conversazione, se c'è", () => {
+    expect(buildSystemPrompt(new Date(), { venueId: "v-centro" })).toContain("sede con id v-centro");
+    expect(buildSystemPrompt()).not.toContain("sede con id");
+  });
 });

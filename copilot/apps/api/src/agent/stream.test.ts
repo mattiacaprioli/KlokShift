@@ -27,7 +27,7 @@ async function collect(events: AsyncIterable<SseEvent>) {
   return out;
 }
 
-const input = { conversationId: "conv-1", text: "Quali sedi gestisco?", token: "token-di-anna", signal: new AbortController().signal };
+const input = { conversationId: "conv-1", venueId: "v1", history: [], text: "Quali sedi gestisco?", token: "token-di-anna", signal: new AbortController().signal };
 
 describe("streamCopilotReply", () => {
   it("meta, poi il tool con la sua etichetta, poi il testo, poi done", async () => {
