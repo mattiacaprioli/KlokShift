@@ -41,7 +41,7 @@ Ogni funzione controlla che l'azienda abbia il Copilot attivo e scrive nel regis
 
 - **Buone:** un bug nel worker al massimo crea una bozza sbagliata, che nessuno applica senza vederla; nessun token utente da custodire; il registro distingue routine e persone.
 - **Da gestire:** password del ruolo in Secrets Manager, ruotata; le funzioni DEFINER restituiscono solo i campi necessari.
-- **Da verificare in M1:** connessione del ruolo dedicato attraverso il pooler di Supabase.
+- **Verificato in M1 (5 dicembre 2026):** i ruoli personalizzati con LOGIN funzionano su connessione diretta, pooler dedicato e pooler condiviso, senza registrarli a parte; con il pooler condiviso l'utente è `copilot_worker.<project-ref>` ([Supabase](https://supabase.com/docs/reference/postgres/connection-strings)). In produzione un ruolo nuovo non ha permessi: 0 funzioni di `public` (su 169) e di `private` (su 158) eseguibili da PUBLIC, nessuna tabella aperta a PUBLIC.
 
 ## Come lo verifichiamo
 
@@ -50,3 +50,4 @@ Test SQL nel banco di KlokShift:
 - `copilot_worker` non può leggere `shifts` direttamente né chiamare `assign`.
 - Lo snapshot di una sede non contiene dati di altre sedi o aziende.
 - Con il Copilot non attivo, le tre funzioni rifiutano.
+- Già da M1: `supabase/tests/rls/164_copilot_worker_role.sql` verifica che un ruolo nuovo non legga tabelle né esegua funzioni di `public` e `private`.

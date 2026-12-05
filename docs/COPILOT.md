@@ -221,7 +221,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 - **In parole semplici:** ogni azione dell'agente è fatta a nome di qualcuno. In chat è il manager; il giovedì alle 10 non c'è nessuno, quindi la routine ha un "tesserino" che apre solo tre porte e nessuna porta dei turni.
 - **Decisione:** ruolo Postgres `copilot_worker` senza permessi sulle tabelle; può eseguire solo `copilot_planning_snapshot`, `create_copilot_proposal`, `notify_copilot_draft_ready`. Ogni funzione controlla che il Copilot sia attivo e registra l'attore "routine". L'approvazione resta sempre con il token del manager.
 - **Perché non le altre:** `service_role` scavalca la RLS su tutto; salvare il token del manager vuol dire custodire una credenziale lunga e attribuirgli azioni non sue; firmare un token non si può, perché la chiave privata sta sui server Supabase.
-- **Da verificare in M1:** connessione del ruolo dedicato attraverso il pooler di Supabase.
+- **Verificato in M1:** il ruolo si collega anche dal pooler condiviso (utente `copilot_worker.<project-ref>`) e un ruolo nuovo non ha permessi su tabelle e funzioni (test `supabase/tests/rls/164_copilot_worker_role.sql`).
 - **Test:** `copilot_worker` non legge `shifts` né chiama `assign`; lo snapshot di una sede non contiene altre sedi o aziende; con Copilot non attivo le funzioni rifiutano.
 
 ### ADR-005 · Dove aspetta l'approvazione del manager
