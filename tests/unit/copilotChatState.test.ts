@@ -47,12 +47,26 @@ describe("chatReducer", () => {
 
   it("lo storico caricato mostra le risposte interrotte con il motivo", () => {
     const state = chatReducer(initialChatState, {
-      type: "load",
+      type: "loaded",
+      venueId: "v-1",
       messages: [
         { id: "m1", role: "user", content: "Chi lavora?", status: "complete", createdAt: "t" },
         { id: "m2", role: "assistant", content: "Lavor", status: "aborted", createdAt: "t" },
       ],
     });
     expect(state.messages.at(-1)).toMatchObject({ status: "aborted", error: STOPPED_LABEL });
+    expect(state.venueId).toBe("v-1");
+  });
+
+  it("aprire una conversazione: caricamento, poi errore leggibile", () => {
+    expect(run({ type: "opening" })).toMatchObject({ loading: true, messages: [] });
+    const failed = run({ type: "opening" }, { type: "loadFailed", error: "not_found" });
+    expect(failed).toMatchObject({ loading: false, loadError: "not_found" });
+  });
+
+  it("la chat nuova tiene la sede scelta mentre la risposta arriva", () => {
+    const state = run(send, { type: "created", venueId: "v-2" }, { type: "event", event: { type: "token", text: "Ok" } });
+    expect(state).toMatchObject({ venueId: "v-2", busy: true });
+    expect(state.messages.at(-1)).toMatchObject({ content: "Ok", status: "streaming" });
   });
 });

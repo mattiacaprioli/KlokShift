@@ -20,11 +20,20 @@ export type ChatState = {
   /** Cosa sta facendo il Copilot adesso («Controllo i turni»); null se scrive o è fermo. */
   activity: string | null;
   busy: boolean;
+  /** La sede della conversazione: dallo storico, o scelta per la chat nuova. */
+  venueId: string | null;
+  /** Sto caricando lo storico di una conversazione esistente. */
+  loading: boolean;
+  loadError: unknown;
 };
 
 export type ChatAction =
   | { type: "reset" }
-  | { type: "load"; messages: CopilotMessage[] }
+  | { type: "opening" }
+  | { type: "loaded"; messages: CopilotMessage[]; venueId: string }
+  | { type: "loadFailed"; error: unknown }
+  /** Il primo messaggio ha creato la conversazione su questa sede. */
+  | { type: "created"; venueId: string }
   | { type: "send"; text: string; userId: string; assistantId: string }
   | { type: "event"; event: SseEvent }
   /** Lo stream è finito: se manca il `done`, la risposta si è interrotta. */
@@ -32,7 +41,14 @@ export type ChatAction =
   | { type: "stopped" }
   | { type: "failed"; message: string };
 
-export const initialChatState: ChatState = { messages: [], activity: null, busy: false };
+export const initialChatState: ChatState = {
+  messages: [],
+  activity: null,
+  busy: false,
+  venueId: null,
+  loading: false,
+  loadError: null,
+};
 
 export const STOPPED_LABEL = "Risposta interrotta.";
 export const CUT_LABEL = "La risposta si è interrotta. Riprova.";
@@ -56,11 +72,21 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "reset":
       return initialChatState;
 
-    case "load":
-      return { ...initialChatState, messages: action.messages.map(fromStored) };
+    case "opening":
+      return { ...initialChatState, loading: true };
+
+    case "loaded":
+      return { ...initialChatState, venueId: action.venueId, messages: action.messages.map(fromStored) };
+
+    case "loadFailed":
+      return { ...initialChatState, loadError: action.error };
+
+    case "created":
+      return { ...state, venueId: action.venueId };
 
     case "send":
       return {
+        ...state,
         busy: true,
         activity: null,
         messages: [
@@ -80,7 +106,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         case "error":
           return { ...state, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: event.message })) };
         case "done":
-          return { busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "complete" })) };
+          return { ...state, busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "complete" })) };
         default:
           // meta, tool_end, sources, proposal: per ora niente da mostrare.
           return state;
@@ -88,12 +114,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
 
     case "ended":
-      return { busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: CUT_LABEL })) };
+      return { ...state, busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: CUT_LABEL })) };
 
     case "stopped":
-      return { busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "aborted", error: STOPPED_LABEL })) };
+      return { ...state, busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "aborted", error: STOPPED_LABEL })) };
 
     case "failed":
-      return { busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: action.message })) };
+      return { ...state, busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: action.message })) };
   }
 }

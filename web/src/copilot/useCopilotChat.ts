@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { CopilotApiError, type CopilotApi } from "./api";
 import { chatReducer, initialChatState } from "./chatState";
 
@@ -32,10 +32,9 @@ type Options = {
 };
 
 export function useCopilotChat({ api, conversationId, onCreated }: Options) {
+  // Tutto lo stato nel riduttore: nell'effetto qui sotto solo `dispatch`, mai un
+  // setState diretto (regola react-hooks/set-state-in-effect del React Compiler).
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
-  const [venueId, setVenueId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<unknown>(null);
   const abortRef = useRef<AbortController | null>(null);
   // La conversazione appena creata da questo schermo: la rotta cambia, ma lo
   // stato è già qui e la risposta sta arrivando. Non va ricaricata né fermata.
@@ -46,27 +45,20 @@ export function useCopilotChat({ api, conversationId, onCreated }: Options) {
 
     abortRef.current?.abort(); // cambiare conversazione ferma la risposta in corso
     createdRef.current = null;
-    setLoadError(null);
     if (!conversationId) {
       dispatch({ type: "reset" });
-      setVenueId(null);
       return;
     }
 
     let cancelled = false;
-    setLoading(true);
+    dispatch({ type: "opening" });
     api
       .getConversation(conversationId)
       .then((transcript) => {
-        if (cancelled) return;
-        dispatch({ type: "load", messages: transcript.messages });
-        setVenueId(transcript.venueId);
+        if (!cancelled) dispatch({ type: "loaded", messages: transcript.messages, venueId: transcript.venueId });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setLoadError(error);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) dispatch({ type: "loadFailed", error });
       });
     return () => {
       cancelled = true;
@@ -90,7 +82,7 @@ export function useCopilotChat({ api, conversationId, onCreated }: Options) {
           if (!newChatVenueId) throw new Error("Sede mancante");
           id = await api.createConversation(newChatVenueId);
           createdRef.current = id;
-          setVenueId(newChatVenueId);
+          dispatch({ type: "created", venueId: newChatVenueId });
           onCreated(id);
         }
         for await (const event of api.sendMessage(id, question, controller.signal)) {
@@ -109,5 +101,5 @@ export function useCopilotChat({ api, conversationId, onCreated }: Options) {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  return { ...state, venueId, loading, loadError, send, stop };
+  return { ...state, send, stop };
 }
