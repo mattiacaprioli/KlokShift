@@ -33,18 +33,58 @@ export const toolResultToText = createMiddleware({
   },
 });
 
+/** Una riga di log per ogni tool chiamato: nome, argomenti, durata, esito. Mai il risultato (dati personali). */
+export interface ToolCallLog {
+  event: "copilot.tool_call";
+  tool: string;
+  args: unknown;
+  durationMs: number;
+  ok: boolean;
+  conversationId?: string;
+}
+export type ToolCallLogger = (entry: ToolCallLog) => void;
+
+/** JSON su una riga: in M5 lo legge CloudWatch Logs Insights. */
+export const jsonToolCallLogger: ToolCallLogger = (entry) => console.info(JSON.stringify(entry));
+
+/** Osservabilità: senza questo log non si sa se il modello ha usato i dati o se li ha inventati. */
+export function toolCallLogger(log: ToolCallLogger) {
+  return createMiddleware({
+    name: "ToolCallLogger",
+    wrapToolCall: async (request, handler) => {
+      const started = performance.now();
+      let ok = false;
+      try {
+        const result = await handler(request);
+        ok = !(ToolMessage.isInstance(result) && result.status === "error");
+        return result;
+      } finally {
+        log({
+          event: "copilot.tool_call",
+          tool: request.toolCall.name,
+          args: request.toolCall.args,
+          durationMs: Math.round(performance.now() - started),
+          ok,
+        });
+      }
+    },
+  });
+}
+
 export interface CopilotAgentOptions {
   model: BaseChatModel;
   tools: StructuredToolInterface[];
   systemPrompt: string;
+  logToolCall?: ToolCallLogger;
 }
 
-export function createCopilotAgent({ model, tools, systemPrompt }: CopilotAgentOptions) {
+export function createCopilotAgent({ model, tools, systemPrompt, logToolCall = jsonToolCallLogger }: CopilotAgentOptions) {
   return createAgent({
     model,
     tools,
     systemPrompt,
     middleware: [
+      toolCallLogger(logToolCall),
       toolResultToText,
       // Oltre 8 chiamate ai tool in un messaggio l'agente si ferma: niente cicli infiniti.
       // Caso limite: se la nona chiamata arriva insieme a chiamate a tool diversi, il

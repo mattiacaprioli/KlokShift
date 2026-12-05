@@ -29,6 +29,18 @@ describe("createCopilotAgent", () => {
     expect(AIMessage.isInstance(last) && (last.tool_calls?.length ?? 0) === 0).toBe(true);
   });
 
+  it("registra ogni tool chiamato, con argomenti ed esito", async () => {
+    const logs: unknown[] = [];
+    const model = new FakeToolCallingModel({ toolCalls: [callListVenues("c1"), []] });
+    const agent = createCopilotAgent({ model, tools: [listVenues], systemPrompt: "s", logToolCall: (e) => logs.push(e) });
+
+    await agent.invoke({ messages: [{ role: "user", content: "Quali sedi gestisco?" }] });
+
+    expect(logs).toEqual([
+      { event: "copilot.tool_call", tool: "klokshift_list_venues", args: {}, durationMs: expect.any(Number), ok: true },
+    ]);
+  });
+
   it(`si ferma dopo ${MAX_TOOL_CALLS} chiamate ai tool, anche se il modello ne vorrebbe altre`, async () => {
     calls.length = 0;
     const model = new FakeToolCallingModel({ toolCalls: Array.from({ length: 20 }, (_, i) => callListVenues(`c${i}`)) });

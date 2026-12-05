@@ -2,9 +2,11 @@
 --
 -- Passa SOLO dalle RPC dell'app, impersonando l'utente come fa il banco di test:
 -- gli stessi controlli di permessi, limiti e date della dashboard.
--- Crea: un'azienda con 2 sedi, ruoli, 6 persone nel team, turni da oggi alla
--- prossima settimana (quelli della prossima in bozza), ore lavorate di questo
--- mese e un'assenza.
+-- I dati vanno nell'azienda che l'utente gestisce già (la dashboard ne mostra una
+-- sola per account): la sua prima sede fa da sede principale, si aggiunge «Centro».
+-- Se non ha ancora un'azienda, lo script crea «Osteria del Porto» con la sede «Porto».
+-- Poi: ruoli, 6 persone nel team, turni da oggi alla prossima settimana (quelli
+-- della prossima in bozza), ore lavorate di questo mese e un'assenza.
 --
 -- Uso (dalla root del repo, stack locale acceso, utente già registrato):
 --   docker exec -i supabase_db_klokshift-copilot-local psql -U postgres -d postgres \
@@ -50,19 +52,41 @@ begin
   if v_user is null then
     raise exception 'Nessun utente con email %: registrati prima dalla dashboard locale.', v_email;
   end if;
-  if exists (select 1 from public.workspaces where created_by = v_user and name = 'Osteria del Porto' and deleted_at is null) then
-    raise exception 'I dati demo ci sono già per %.', v_email;
+
+  -- Una versione precedente di questo script creava un'azienda a parte, che la
+  -- dashboard non mostra: si archivia come fa l'app (deleted_at), niente DELETE.
+  update public.workspaces set deleted_at = now()
+   where created_by = v_user and name = 'Osteria del Porto' and deleted_at is null
+     and exists (select 1 from public.workspaces o
+                  where o.created_by = v_user and o.deleted_at is null and o.name <> 'Osteria del Porto');
+
+  -- L'azienda che la dashboard mostra: la più vecchia che l'utente gestisce da titolare.
+  select m.workspace_id into w
+    from public.workspace_members m
+    join public.workspaces ws on ws.id = m.workspace_id and ws.deleted_at is null
+   where m.user_id = v_user and m.authority = 'owner' and m.status = 'active'
+   order by ws.created_at
+   limit 1;
+
+  if w is null then
+    -- Nessuna azienda: si crea (termini accettati nella stessa transazione, come il form).
+    perform pg_temp.act_as(v_user);
+    w := public.create_workspace('Osteria del Porto', v_legal);
   end if;
 
-  -- Azienda (termini accettati nella stessa transazione, come il form) e accesso gratuito locale.
-  perform pg_temp.act_as(v_user);
-  w := public.create_workspace('Osteria del Porto', v_legal);
+  -- Accesso gratuito locale con spazio per una sede in più (la prova ne permette meno).
   perform pg_temp.act_as_admin();
   perform public.grant_workspace_access(w, 'complimentary_lifetime', 'custom', 10, now(), null, 'Demo locale del Copilot');
 
   perform pg_temp.act_as(v_user);
-  porto  := public.create_venue(w, 'Porto',  'Calata Cattaneo 15', 'Genova');
-  centro := public.create_venue(w, 'Centro', 'Via San Lorenzo 8',  'Genova');
+  select v.id into porto from public.venues v where v.workspace_id = w and v.closed_at is null order by v.created_at limit 1;
+  if porto is null then
+    porto := public.create_venue(w, 'Porto', 'Calata Cattaneo 15', 'Genova');
+  end if;
+  if exists (select 1 from public.shifts where venue_id = porto and date = sat and title = 'Cena del sabato') then
+    raise exception 'I dati demo ci sono già per %.', v_email;
+  end if;
+  centro := public.create_venue(w, 'Centro', 'Via San Lorenzo 8', 'Genova');
 
   insert into public.venue_roles (venue_id, name, sort_order) values (porto, 'Sala', 1)   returning id into r_sala;
   insert into public.venue_roles (venue_id, name, sort_order) values (porto, 'Cucina', 2) returning id into r_cucina;
@@ -136,7 +160,7 @@ begin
   perform public.record_absence(m_sara, 'ferie', sat + 2, sat + 4);
 
   perform pg_temp.act_as_admin();
-  raise notice 'Dati demo creati per %: azienda Osteria del Porto, sedi Porto e Centro.', v_email;
+  raise notice 'Dati demo creati per % nella sua azienda: sede principale e sede Centro.', v_email;
 end $$;
 
 commit;

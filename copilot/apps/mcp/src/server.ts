@@ -11,6 +11,18 @@ const SHIFT_NOT_FOUND = "Turno non trovato.";
 const SHIFT_FIELDS =
   "id, venue_id, date, start_time, end_time, title, status, published_at, positions_total, positions_filled";
 
+// Chi lavora: nome e ruolo di ogni persona assegnata. È la domanda più frequente, quindi
+// la risposta sta già nell'elenco dei turni: il modello non deve incrociare tre strumenti.
+// Solo nome e ruolo (specifica §7): mai email, telefono o altri dati personali.
+const PEOPLE_FIELDS =
+  "people:shift_assignments(status, role:venue_roles(name), venue_member:venue_members(member:workspace_members(display_name)))";
+
+interface PersonRow {
+  status: string;
+  role: { name: string } | null;
+  venue_member: { member: { display_name: string | null } | null } | null;
+}
+
 interface ShiftRow {
   id: string;
   venue_id: string;
@@ -22,6 +34,7 @@ interface ShiftRow {
   published_at: string | null;
   positions_total: number | null;
   positions_filled: number | null;
+  people?: PersonRow[];
 }
 
 // Il turno con fabbisogno e assegnati, come lo restituisce PostgREST.
@@ -30,12 +43,6 @@ interface ShiftDetailRow extends ShiftRow {
     role_id: string;
     count: number;
     role: { name: string } | null;
-  }[];
-  assignments: {
-    id: string;
-    status: string;
-    role_id: string | null;
-    venue_member_id: string;
   }[];
 }
 
@@ -50,6 +57,11 @@ function toShift(row: ShiftRow) {
     status: row.status,
     draft: row.published_at === null,
     positions: { total: row.positions_total, filled: row.positions_filled },
+    people: (row.people ?? []).map((p) => ({
+      name: p.venue_member?.member?.display_name ?? null,
+      role: p.role?.name ?? null,
+      status: p.status,
+    })),
   };
 }
 
@@ -82,7 +94,7 @@ export function buildServer(
     "list_shifts",
     {
       description:
-        "I turni di una sede in un periodo di al massimo 31 giorni, con posti e stato di bozza.",
+        "I turni di una sede in un periodo di al massimo 31 giorni: orari, persone assegnate (nome e ruolo), posti e stato di bozza. Per sapere chi lavora basta questo.",
       inputSchema: {
         venueId: z.uuid(),
         from: isoDate,
@@ -102,7 +114,7 @@ export function buildServer(
 
         let query = supabase
           .from("shifts")
-          .select(SHIFT_FIELDS)
+          .select(`${SHIFT_FIELDS}, ${PEOPLE_FIELDS}`)
           .eq("venue_id", venueId)
           .gte("date", from)
           .lte("date", to)
@@ -112,7 +124,7 @@ export function buildServer(
 
         const { data, error } = await query;
         if (error) throw new Error(error.message);
-        return ok({ shifts: (data as ShiftRow[]).map(toShift) });
+        return ok({ shifts: (data as unknown as ShiftRow[]).map(toShift) });
       }),
   );
 
@@ -120,7 +132,7 @@ export function buildServer(
     "get_shift",
     {
       description:
-        "Un turno con posti richiesti per ruolo e persone assegnate.",
+        "Un turno con posti richiesti per ruolo e persone assegnate (nome e ruolo).",
       inputSchema: { shiftId: z.uuid() },
       annotations: { readOnlyHint: true },
     },
@@ -129,7 +141,7 @@ export function buildServer(
         const { data, error } = await supabase
           .from("shifts")
           .select(
-            `${SHIFT_FIELDS}, requirements:shift_role_requirements(role_id, count, role:venue_roles(name)), assignments:shift_assignments(id, status, role_id, venue_member_id)`,
+            `${SHIFT_FIELDS}, ${PEOPLE_FIELDS}, requirements:shift_role_requirements(role_id, count, role:venue_roles(name))`,
           )
           .eq("id", shiftId)
           .maybeSingle();
@@ -148,12 +160,6 @@ export function buildServer(
               roleId: r.role_id,
               role: r.role?.name ?? null,
               count: r.count,
-            })),
-            assignments: row.assignments.map((a) => ({
-              id: a.id,
-              status: a.status,
-              roleId: a.role_id,
-              venueMemberId: a.venue_member_id,
             })),
           },
         });

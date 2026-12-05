@@ -39,7 +39,13 @@ describe("findGlossaryViolations", () => {
     expect(findGlossaryViolations("Venerdì in sede servono 3 persone del team, ruolo Sala")).toEqual([]);
   });
   it("conosce la sede della conversazione, se c'è", () => {
-    expect(buildSystemPrompt(new Date(), { venueId: "v-centro" })).toContain("sede con id v-centro");
-    expect(buildSystemPrompt()).not.toContain("sede con id");
+    expect(buildSystemPrompt(new Date(), { venueId: "v-centro" })).toContain("sede della conversazione (id v-centro)");
+    expect(buildSystemPrompt()).not.toContain("sede della conversazione");
+  });
+
+  it("vieta di rispondere dalle risposte precedenti e di mostrare strumenti e id", () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toContain("le risposte precedenti possono essere superate e non sono una fonte");
+    expect(prompt).toContain("Non nominare mai gli strumenti e non scrivere id");
   });
 });

@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ERRORS, streamCopilotReply } from "./stream.js";
+import { ERRORS, isUngroundedAnswer, streamCopilotReply } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -68,5 +68,44 @@ describe("streamCopilotReply", () => {
     expect(events).toContainEqual({ type: "error", code: "too_many_steps", message: ERRORS.too_many_steps });
     expect(events.at(-1)).toEqual({ type: "done" });
     expect(state.closed).toBe(1);
+  });
+
+  it("una risposta sui dati senza nessuno strumento non passa: al suo posto un errore", async () => {
+    const { state, openTools } = fakeTools();
+    // Il modello finto risponde subito, senza tool: ripete prompt e domanda (che parlano di turni).
+    const model = new FakeToolCallingModel({ toolCalls: [[]] });
+    const logs: unknown[] = [];
+
+    const events = await collect(
+      streamCopilotReply({ ...input, text: "Dimmi chi lavora sabato." }, { model, openTools, logToolCall: (e) => logs.push(e) }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual(["meta", "error", "done"]);
+    expect(events[1]).toEqual({ type: "error", code: "ungrounded", message: ERRORS.ungrounded });
+    expect(logs).toEqual([]);
+    expect(state.closed).toBe(1);
+  });
+
+  it("ogni tool chiamato finisce nel log, con la conversazione", async () => {
+    const { openTools } = fakeTools();
+    const model = new FakeToolCallingModel({ toolCalls: [call("c1"), []] });
+    const logs: unknown[] = [];
+
+    await collect(streamCopilotReply(input, { model, openTools, logToolCall: (e) => logs.push(e) }));
+
+    expect(logs).toEqual([expect.objectContaining({ event: "copilot.tool_call", tool: "klokshift_list_venues", ok: true, conversationId: "conv-1" })]);
+  });
+});
+
+describe("isUngroundedAnswer", () => {
+  it("blocca le affermazioni sui dati", () => {
+    expect(isUngroundedAnswer("Nella sede Porto non ci sono turni sabato.")).toBe(true);
+    expect(isUngroundedAnswer("Giulia ha lavorato 32 ore.")).toBe(true);
+  });
+
+  it("lascia passare saluti e domande di chiarimento", () => {
+    expect(isUngroundedAnswer("Ciao! Come posso aiutarti?")).toBe(false);
+    expect(isUngroundedAnswer("Di quale sede vuoi vedere i turni?")).toBe(false);
+    expect(isUngroundedAnswer("Prego, a presto.")).toBe(false);
   });
 });

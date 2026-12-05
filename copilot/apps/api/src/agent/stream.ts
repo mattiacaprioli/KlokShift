@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SseEvent } from "@copilot/contracts";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain";
-import { createCopilotAgent } from "./agent.js";
+import { createCopilotAgent, jsonToolCallLogger, type ToolCallLogger } from "./agent.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
 
@@ -26,7 +26,22 @@ export const ERRORS = {
   mcp_unavailable: "Non riesco a leggere i dati di KlokShift in questo momento. Riprova tra poco.",
   too_many_steps: "La domanda richiede troppe ricerche insieme. Prova a chiederla in modo più preciso.",
   internal_error: "Qualcosa è andato storto. Riprova tra poco.",
+  ungrounded: "Per questa domanda non ho letto i dati di KlokShift, quindi non rispondo per non sbagliare. Riprova a chiederla.",
 } as const;
+
+// Le parole dei dati di KlokShift: una risposta che le usa deve venire da uno strumento.
+const DATA_WORDS = /\b(turn[oi]|or[ae]|assen\w*|feri[ae]|team|dipendent\w*|sed[ei]|lavor\w*|bozz[ae]|ruol[oi]|post[oi]|pianificat\w*)\b/i;
+
+/**
+ * Una risposta data SENZA aver chiamato nessuno strumento in questo turno, che però
+ * parla di turni, team, assenze o ore: viene dalla memoria del modello (o dalle sue
+ * risposte precedenti), non dai dati. Una domanda di chiarimento («Di quale sede
+ * parli?») è ammessa.
+ */
+export function isUngroundedAnswer(text: string): boolean {
+  const trimmed = text.trim();
+  return DATA_WORDS.test(trimmed) && !trimmed.endsWith("?");
+}
 
 export interface HistoryMessage {
   role: "user" | "assistant";
@@ -47,6 +62,7 @@ export interface CopilotDeps {
   model: BaseChatModel;
   openTools(token: string): Promise<KlokshiftTools>;
   now?(): Date;
+  logToolCall?: ToolCallLogger;
 }
 
 export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps): AsyncGenerator<SseEvent> {
@@ -62,11 +78,20 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
     return;
   }
 
+  // Regola di grounding, nel codice e non solo nel prompt: finché in questo turno non è
+  // stato chiamato uno strumento, il testo del modello si tiene da parte.
+  // - arriva uno strumento → quel testo era narrazione («vado a controllare…»): si scarta;
+  // - non arriva → alla fine si decide: risposta sui dati = errore, altro = si manda.
+  let toolCalled = false;
+  let held = "";
+  const log = deps.logToolCall ?? jsonToolCallLogger;
+
   try {
     const agent = createCopilotAgent({
       model: deps.model,
       tools: session.tools,
       systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date(), { venueId: input.venueId }),
+      logToolCall: (entry) => log({ ...entry, conversationId: input.conversationId }),
     });
     const stream = await agent.stream(
       {
@@ -85,7 +110,9 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
         if (meta.langgraph_node !== MODEL_NODE) continue;
         if (!AIMessageChunk.isInstance(message) && !AIMessage.isInstance(message)) continue;
         if ((message.tool_calls?.length ?? 0) > 0) continue;
-        if (typeof message.content === "string" && message.content) yield { type: "token", text: message.content };
+        if (typeof message.content !== "string" || !message.content) continue;
+        if (toolCalled) yield { type: "token", text: message.content };
+        else held += message.content;
         continue;
       }
 
@@ -96,6 +123,10 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
           for (const m of messages) {
             if (!AIMessage.isInstance(m)) continue;
             for (const call of m.tool_calls ?? []) {
+              if (!toolCalled) {
+                toolCalled = true;
+                held = "";
+              }
               yield { type: "tool_start", tool: call.name, label: TOOL_LABELS[call.name] ?? "Cerco nei dati" };
             }
           }
@@ -107,6 +138,15 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
           // Il limite dei tool è scattato (8 chiamate): lo diciamo in modo comprensibile.
           yield { type: "error", code: "too_many_steps", message: ERRORS.too_many_steps };
         }
+      }
+    }
+
+    if (!toolCalled && held) {
+      if (isUngroundedAnswer(held)) {
+        console.warn(JSON.stringify({ event: "copilot.ungrounded_answer", conversationId: input.conversationId, chars: held.length }));
+        yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
+      } else {
+        yield { type: "token", text: held };
       }
     }
     yield { type: "done" };
