@@ -80,10 +80,17 @@ afterEach(async () => {
 });
 
 describe("tool MCP: sedi e turni", () => {
-  it("espone 3 tool, tutti in sola lettura", async () => {
+  it("espone 6 tool, tutti in sola lettura", async () => {
     await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_shift", "list_shifts", "list_venues"]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "get_shift",
+      "get_worked_hours",
+      "list_absences",
+      "list_shifts",
+      "list_staff",
+      "list_venues",
+    ]);
     expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
   });
 

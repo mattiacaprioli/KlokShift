@@ -1,14 +1,11 @@
 import { getManagedVenues, type VerifiedUser } from "@copilot/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { daysBetween, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
+import { registerStaffTools } from "./staff.js";
 
-const MAX_DAYS = 31;
-const NO_VENUE_ACCESS = "Non hai accesso a questa sede.";
 const SHIFT_NOT_FOUND = "Turno non trovato.";
-const READ_ERROR =
-  "Non riesco a leggere i dati in questo momento. Riprova tra poco.";
 
 // Solo i campi che servono al modello (dati minimi).
 const SHIFT_FIELDS =
@@ -42,22 +39,7 @@ interface ShiftDetailRow extends ShiftRow {
   }[];
 }
 
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Data nel formato AAAA-MM-GG");
 
-function ok(data: Record<string, unknown>): CallToolResult {
-  return {
-    content: [{ type: "text", text: JSON.stringify(data) }],
-    structuredContent: data,
-  };
-}
-function fail(message: string): CallToolResult {
-  return { isError: true, content: [{ type: "text", text: message }] };
-}
-function daysBetween(from: string, to: string): number {
-  return (Date.parse(to) - Date.parse(from)) / 86_400_000;
-}
 function toShift(row: ShiftRow) {
   return {
     id: row.id,
@@ -69,17 +51,6 @@ function toShift(row: ShiftRow) {
     draft: row.published_at === null,
     positions: { total: row.positions_total, filled: row.positions_filled },
   };
-}
-/** Un errore imprevisto diventa un messaggio neutro: mai dettagli interni al modello. */
-async function safely(
-  run: () => Promise<CallToolResult>,
-): Promise<CallToolResult> {
-  try {
-    return await run();
-  } catch (err) {
-    console.error(err);
-    return fail(READ_ERROR);
-  }
 }
 
 export function buildServer(
@@ -188,6 +159,8 @@ export function buildServer(
         });
       }),
   );
+
+  registerStaffTools(server, supabase);
 
   return server;
 }
