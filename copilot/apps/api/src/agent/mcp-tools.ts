@@ -13,10 +13,13 @@ export interface McpConnection {
   timeoutMs?: number;
 }
 
-export async function withKlokshiftTools<T>(
-  connection: McpConnection,
-  run: (tools: StructuredToolInterface[]) => Promise<T>,
-): Promise<T> {
+export interface KlokshiftTools {
+  tools: StructuredToolInterface[];
+  close(): Promise<void>;
+}
+
+/** Apre la connessione e carica i tool: chi la apre deve chiuderla (close). */
+export async function openKlokshiftTools(connection: McpConnection): Promise<KlokshiftTools> {
   const adapter = new MCPAdapter({
     servers: {
       klokshift: {
@@ -29,8 +32,22 @@ export async function withKlokshiftTools<T>(
     onConnectionError: "throw",
   });
   try {
-    return await run(await adapter.listTools());
-  } finally {
+    return { tools: await adapter.listTools(), close: () => adapter.close() };
+  } catch (err) {
     await adapter.close();
+    throw err;
+  }
+}
+
+/** Come openKlokshiftTools, ma chiude da sola alla fine di `run`. */
+export async function withKlokshiftTools<T>(
+  connection: McpConnection,
+  run: (tools: StructuredToolInterface[]) => Promise<T>,
+): Promise<T> {
+  const session = await openKlokshiftTools(connection);
+  try {
+    return await run(session.tools);
+  } finally {
+    await session.close();
   }
 }
