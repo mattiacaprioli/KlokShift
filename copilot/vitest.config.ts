@@ -12,6 +12,8 @@ export default defineConfig({
     alias: {
       "@copilot/contracts": src("contracts"),
       "@copilot/planner": src("planner"),
+      "@copilot/db": src("db"),
+      "@copilot/llm": src("llm"),
     },
   },
   test: {

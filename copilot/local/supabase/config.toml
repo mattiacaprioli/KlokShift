@@ -1,0 +1,46 @@
+# Supabase completo in locale per provare il Copilot (docs/COPILOT.md, M2 passo 7).
+#
+# Sta in copilot/local e non in supabase/ di proposito: la CI fa `supabase link` +
+# `db push` sul progetto remoto dalla cartella supabase/, e qui non deve vedere
+# nessuna configurazione locale. Le migration sono le stesse: `migrations` è un
+# collegamento a ../../../supabase/migrations.
+#
+# Avvio dalla root del repo:  yarn supabase --workdir copilot/local start
+project_id = "klokshift-copilot-local"
+
+[api]
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+port = 54323
+
+[local_smtp]
+port = 54324
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+# Token firmati ES256 come in produzione: il Copilot li verifica con le chiavi
+# pubbliche (JWKS), mai con un segreto condiviso (ADR-0002). File locale, fuori da git.
+signing_keys_path = "./signing_keys.json"
+
+[auth.email]
+enable_confirmations = false
+
+# Non servono al Copilot: meno container, avvio più veloce.
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false
