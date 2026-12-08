@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+
+# Supabase locale (copilot/local): chiave privata dei token, mai in git.
+local/supabase/signing_keys.json
+local/supabase/.temp/
+local/supabase/.branches/

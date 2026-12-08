@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contracts" },
+    { "path": "packages/planner" },
+    { "path": "packages/db" },
+    { "path": "packages/llm" },
+    { "path": "apps/api" },
+    { "path": "apps/mcp" }
+  ]
+}

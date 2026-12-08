@@ -16,6 +16,7 @@ import { Avatar } from "./ui/Avatar";
 import { PersonAvatarProvider } from "./ui/PersonAvatar";
 import { SidebarIcon, type SidebarIconName } from "./ui/SidebarIcon";
 import { AccessBanner } from "./billing/AccessBanner";
+import { COPILOT_API_URL } from "./copilot/client";
 
 type NavItem = {
   to: string;
@@ -34,6 +35,8 @@ type NavItem = {
   perm?: TeamPermission;
   /** Solo il titolare. */
   ownerOnly?: boolean;
+  /** Solo se il servizio è configurato (EXPO_PUBLIC_COPILOT_API_URL). */
+  copilot?: boolean;
 };
 
 const NAV: NavItem[] = [
@@ -51,6 +54,8 @@ const NAV: NavItem[] = [
     badge: "assenze",
   },
   { to: "/storico", label: "Storico", icon: "history", group: "Ogni giorno" },
+  // Per chi gestisce: il servizio legge con i permessi di chi chiede.
+  { to: "/copilot", label: "Copilot", icon: "copilot", group: "Ogni giorno", copilot: true },
   // Per tutti: dal 20/09 una conversazione è fra due persone qualsiasi della
   // stessa azienda, e la RLS fa leggere a ciascuno solo le proprie. Chi può
   // scrivere a chi lo decidono la rubrica e `open_conversation`.
@@ -147,7 +152,8 @@ export function AppLayout() {
           {(["Ogni giorno", "Persone", "Gestione"] as const).map((group) => {
             const items = NAV.filter(
               (item) => item.group === group &&
-                (!item.ownerOnly || isOwner) && (!item.perm || canAny(item.perm))
+                (!item.ownerOnly || isOwner) && (!item.perm || canAny(item.perm)) &&
+                (!item.copilot || COPILOT_API_URL !== null)
             );
             if (items.length === 0) return null;
             return (

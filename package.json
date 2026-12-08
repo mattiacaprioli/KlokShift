@@ -88,6 +88,7 @@
     "lint": "expo lint src web/src web-site/src shared",
     "typecheck": "tsc --noEmit",
     "web:dev": "vite web",
+    "web:copilot": "vite web --mode copilot",
     "web:build": "vite build web",
     "web:preview": "vite preview web",
     "web:typecheck": "tsc -p web --noEmit",

@@ -32,6 +32,7 @@ import { ImpostazioniPage } from "./pages/Impostazioni";
 import { AiutoPage } from "./pages/Aiuto";
 import { PianoPage } from "./pages/Piano";
 import { ProvaPage } from "./pages/Prova";
+import { CopilotPage } from "./pages/Copilot";
 import { RequirePermission } from "./ui/RequirePermission";
 import { AccettaTerminiPage } from "./pages/AccettaTermini";
 import { resolveLegalGate } from "@/features/legal/gate";
@@ -204,6 +205,9 @@ function Dashboard({ userId }: { userId: string }) {
           {/* Stessa pagina con e senza thread aperto: la lista resta a sinistra. */}
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/chat/:id" element={<ChatPage />} />
+          {/* Come la chat: con o senza conversazione aperta. */}
+          <Route path="/copilot" element={<CopilotPage />} />
+          <Route path="/copilot/:id" element={<CopilotPage />} />
           <Route path="/sede" element={<SedePage />} />
           <Route path="/sede/nuovo" element={<SedeNuovaPage />} />
           {/* Dopo "nuovo", o il match lo intercetterebbe come un id. */}
