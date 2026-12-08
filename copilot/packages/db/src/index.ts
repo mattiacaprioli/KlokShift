@@ -7,3 +7,13 @@ export type { SupabaseConfig } from "./client.js";
 export { getManagedVenues } from "./context.js";
 export type { ManagedVenue, Perm } from "./context.js";
 
+
+export { ConversationError, createConversationStore } from "./conversations.js";
+export type {
+  Conversation,
+  ConversationErrorCode,
+  ConversationStore,
+  MessageRole,
+  MessageStatus,
+  StoredMessage,
+} from "./conversations.js";

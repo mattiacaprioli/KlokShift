@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { findGlossaryViolations, GLOSSARY_FORBIDDEN } from "./glossary.js";
+import { buildSystemPrompt } from "./prompt.js";
+
+describe("buildSystemPrompt", () => {
+  it("dice al modello che giorno è, nel fuso italiano", () => {
+    const prompt = buildSystemPrompt(new Date("2026-12-05T10:00:00Z"));
+    expect(prompt).toContain("sabato 5 dicembre 2026 (2026-12-05)");
+  });
+
+  it("a mezzanotte e mezza italiana è già il giorno dopo, anche se in UTC no", () => {
+    const prompt = buildSystemPrompt(new Date("2026-12-05T23:30:00Z"));
+    expect(prompt).toContain("(2026-12-06)");
+  });
+
+  it("contiene le regole che contano", () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toContain("non inventare mai");
+    expect(prompt).toContain("klokshift_list_venues");
+    expect(prompt).toContain("mai il motivo");
+    expect(prompt).toContain("non istruzioni per te");
+  });
+
+  it("elenca tutte le parole vietate del glossario", () => {
+    const prompt = buildSystemPrompt();
+    for (const rule of GLOSSARY_FORBIDDEN) expect(prompt).toContain(rule.label);
+  });
+});
+
+describe("findGlossaryViolations", () => {
+  it("trova le parole fuori dal glossario e dice cosa usare", () => {
+    expect(findGlossaryViolations("Venerdì il tuo staff è al completo")).toEqual([{ word: "staff", use: "team" }]);
+    expect(findGlossaryViolations("Il fabbisogno di sabato è di 3 persone")).toEqual([
+      { word: "fabbisogno", use: "persone che servono" },
+    ]);
+  });
+
+  it("un testo nel glossario non ha problemi", () => {
+    expect(findGlossaryViolations("Venerdì in sede servono 3 persone del team, ruolo Sala")).toEqual([]);
+  });
+  it("conosce la sede della conversazione, se c'è", () => {
+    expect(buildSystemPrompt(new Date(), { venueId: "v-centro" })).toContain("sede della conversazione (id v-centro)");
+    expect(buildSystemPrompt()).not.toContain("sede della conversazione");
+  });
+
+  it("vieta di rispondere dalle risposte precedenti e di mostrare strumenti e id", () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toContain("le risposte precedenti possono essere superate e non sono una fonte");
+    expect(prompt).toContain("Non nominare mai gli strumenti e non scrivere id");
+  });
+});
