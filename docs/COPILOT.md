@@ -110,14 +110,16 @@ Il workspace arriva dal token, mai dagli argomenti. Nessun tool scrive turni o a
 | Tool | Input | Permesso | Scrive |
 | --- | --- | --- | --- |
 | `list_venues` | — | `can_shifts` | No |
-| `list_shifts` | `venueId`, `from`, `to`, `onlyUnpublished?` | `can_shifts` | No |
-| `get_shift` | `shiftId` | `can_shifts` | No |
+| `list_shifts` | `venueId`, `from`, `to` (max 31 giorni), `onlyDrafts?` — con chi lavora: nome e ruolo | `can_shifts` | No |
+| `get_shift` | `shiftId` — posti per ruolo, persone (nome e ruolo) | `can_shifts` | No |
 | `list_staff` | `venueId` | `can_shifts` (+ `can_staff` per i contratti) | No |
-| `list_absences` | `venueId?`, `from`, `to`, `status?` | `can_shifts` | No |
-| `get_worked_hours` | `venueMemberId`, `from`, `to` | `can_hours` | No |
+| `list_absences` | `venueId`, `from`, `to` (max 366 giorni) — date e stato, **mai il tipo** | `can_shifts` | No |
+| `get_worked_hours` | `venueId`, `from`, `to` (max 93 giorni) — ore per persona, come la schermata Ore | `can_hours` | No |
 | `find_replacements` | `shiftId`, `roleId` | `can_shifts` | No |
 | `propose_schedule` | `venueId`, `weekStart`, `instructions?` | `can_shifts` | Solo bozza |
 | `propose_assignment` | `shiftId`, `roleId`, `venueMemberId` | `can_shifts` | Solo bozza |
+
+I limiti di periodo seguono quante righe tornano (turni tanti, ore una riga a persona, assenze poche). Un periodo troppo lungo è un errore che dice come dividerlo (le due chiamate da fare): un modello piccolo, davanti a un errore vago, si arrende o inventa.
 
 Input validati con Zod; errori come `isError`; al modello solo nome, ruolo e orari (mai email, telefono, matricola, protocollo INPS); testi liberi in un campo separato, trattati come non fidati.
 
@@ -235,7 +237,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 
 | Ambiente | Dove | Dati | Modello | Deploy |
 | --- | --- | --- | --- | --- |
-| Sviluppo | Docker Compose + banco SQL (`supabase/tests/run.sh up`) | `seed.sql`: 2 aziende finte, 20 persone, 4 settimane | Ollama | A mano |
+| Sviluppo | Il progetto Supabase dell'app, finché non ha clienti; oppure lo stack completo in locale (`copilot/local`, Docker) | Dati di prova propri; in locale `copilot/local/seed-demo.sql` | Ollama `qwen3:8b` (`OLLAMA_THINK=false`) | A mano |
 | Staging | AWS Francoforte, progetto Supabase separato | Seed, mai clienti | Bedrock | A ogni merge su `main` |
 | Produzione | AWS Francoforte, progetto Supabase di KlokShift | Clienti con Copilot attivo | Bedrock | Da tag, con approvazione manuale |
 
@@ -260,6 +262,9 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 - Massimo 8 chiamate ai tool per messaggio; timeout 10 s per tool con un nuovo tentativo.
 - Limite di messaggi al mese per azienda; costo e token di ogni messaggio nel registro.
 - Server MCP o modello non raggiungibili → risposta fissa "servizio non disponibile".
+- **Grounding nel codice**: in chat arriva solo la risposta finale (la narrazione dei passaggi con strumenti si scarta); una risposta che parla di turni, team, assenze o ore senza nessuno strumento chiamato nel turno diventa l'errore `ungrounded` e non entra nello storico.
+- I periodi («questa settimana», «questo mese»…) li calcola il codice e li scrive nel prompt: il modello non fa aritmetica sulle date.
+- Una riga JSON per ogni tool chiamato (`copilot.tool_call`: strumento, argomenti, durata, esito, conversazione), mai il risultato.
 - Trace OpenTelemetry per messaggio; log senza dati personali.
 - Risposte in italiano, fuso `Europe/Rome`.
 
@@ -269,7 +274,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 | --- | --- | --- |
 | M0 · Setup | `copilot/`, esclusioni da tsconfig e Metro, CI dedicata, Docker Compose, ADR in file | 4–5 h |
 | M1 · Server MCP | Tool di sola lettura, token → RLS, test di isolamento, verifica ruolo `copilot_worker` | 10–12 h |
-| M2 · Copilot che risponde | Nest.js, `createAgent` + `MCPAdapter` + middleware, chat SSE nella dashboard | 10–12 h |
+| M2 · Copilot che risponde ✅ | Nest.js, `createAgent` + `MCPAdapter` + middleware, chat SSE nella dashboard, storico, grounding, log dei tool | 10–12 h |
 | M3 · Bozza dei turni | Pianificatore, validatore, `ai_proposals`, `apply_copilot_proposal` | 12–15 h |
 | M3b · Turni dai modelli | US-13 | da stimare |
 | M4 · Routine | Job Scheduler per sede, ruolo `copilot_worker`, notifica | 5–6 h |

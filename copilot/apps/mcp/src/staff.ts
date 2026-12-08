@@ -106,7 +106,7 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
   server.registerTool(
     "list_absences",
     {
-      description: `Chi della sede è assente in un periodo (massimo ${MAX_DAYS.absences} giorni): date, orari e stato, mai il tipo di assenza.`,
+      description: `Chi della sede è assente in un periodo (massimo ${MAX_DAYS.absences} giorni): date, orari e stato, mai il tipo di assenza. Per domande come «è mai stato assente?» o «di solito» chiedi gli ultimi 12 mesi, non solo il mese in corso.`,
       inputSchema: { venueId: z.uuid(), from: isoDate, to: isoDate },
       annotations: { readOnlyHint: true },
     },

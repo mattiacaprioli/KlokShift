@@ -49,11 +49,16 @@ describe("findGlossaryViolations", () => {
     expect(prompt).toContain("Non nominare mai gli strumenti e non scrivere id");
   });
 
+  it("le domande che rimandano a qualcuno nominato prima rileggono i dati", () => {
+    expect(buildSystemPrompt()).toContain("usa quello e leggi di nuovo i dati");
+  });
+
   it("scrive i periodi già calcolati, nel fuso italiano", () => {
     const prompt = buildSystemPrompt(new Date("2026-12-08T16:00:00Z")); // martedì
     expect(prompt).toContain("questa settimana: dal 2026-12-07 al 2026-12-13");
     expect(prompt).toContain("questo mese: dal 2026-12-01 al 2026-12-31");
     expect(prompt).toContain("fermati a oggi (2026-12-08)");
+    expect(prompt).toContain("gli ultimi 12 mesi: dal 2025-12-08 al 2026-12-08");
   });
 });
 

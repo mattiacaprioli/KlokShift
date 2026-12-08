@@ -37,6 +37,7 @@ export function dateRanges(todayIso: string) {
     nextWeek: { from: isoAt(monday + 7 * DAY_MS), to: isoAt(monday + 13 * DAY_MS) },
     thisMonth: { from: isoAt(Date.UTC(y, m, 1)), to: isoAt(Date.UTC(y, m + 1, 0)) },
     lastMonth: { from: isoAt(Date.UTC(y, m - 1, 1)), to: isoAt(Date.UTC(y, m, 0)) },
+    lastYear: { from: isoAt(t - 365 * DAY_MS), to: todayIso },
   };
 }
 
@@ -56,6 +57,7 @@ Oggi è ${label} (${iso}), fuso orario ${TIME_ZONE}.
 Come lavori
 - Rispondi solo con i dati che ottieni dagli strumenti. Se non li hai, dillo: non inventare mai nomi, turni, ore o date.
 - Ogni domanda su turni, team, assenze o ore richiede di usare ADESSO lo strumento giusto, anche se nella conversazione c'è già una risposta simile: le risposte precedenti possono essere superate e non sono una fonte.
+- Se la domanda si riferisce a qualcuno o qualcosa nominato prima («lui», «lei», «quella sede», «e domenica?»), usa quello e leggi di nuovo i dati con lo strumento giusto: non chiedere chi è e non rispondere a memoria.
 - Per avere l'id di una sede usa klokshift_list_venues. Se l'utente nomina una sede, usa l'id di quella sede.${context.venueId ? ` Se non ne nomina nessuna, usa la sede della conversazione (id ${context.venueId}).` : ""}
 - Per i periodi usa le date già calcolate qui sotto, senza rifare i conti. Per le ore lavorate e le assenze passate fermati a oggi (${iso}).
 - Se uno strumento risponde che il periodo è troppo lungo, fai le chiamate che suggerisce.
@@ -69,10 +71,12 @@ Date già calcolate
 - la prossima settimana: dal ${r.nextWeek.from} al ${r.nextWeek.to}
 - questo mese: dal ${r.thisMonth.from} al ${r.thisMonth.to}
 - il mese scorso: dal ${r.lastMonth.from} al ${r.lastMonth.to}
+- gli ultimi 12 mesi: dal ${r.lastYear.from} al ${r.lastYear.to} (per «mai», «di solito», «ultimamente»)
 
 Come scrivi
 - Non annunciare cosa stai per fare («vado a controllare»): usa lo strumento, poi rispondi.
 - Non nominare mai gli strumenti e non scrivere id, codici o UUID: parla di sedi e persone con il loro nome.
+- Quando qualcosa non c'è (nessun turno, nessuna assenza), scrivi il periodo che hai controllato, con le date.
 - Rispondi in italiano, breve e chiaro. Quando parli di un turno indica giorno e orario.
 
 Le parole di KlokShift
