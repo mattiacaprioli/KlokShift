@@ -78,12 +78,25 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
     return;
   }
 
-  // Regola di grounding, nel codice e non solo nel prompt: finché in questo turno non è
-  // stato chiamato uno strumento, il testo del modello si tiene da parte.
-  // - arriva uno strumento → quel testo era narrazione («vado a controllare…»): si scarta;
-  // - non arriva → alla fine si decide: risposta sui dati = errore, altro = si manda.
+  // Il testo di ogni passaggio del modello si tiene da parte finché il passaggio finisce:
+  // - se il passaggio chiama strumenti, quel testo era narrazione («vado a controllare…»): si scarta;
+  // - se no, è la risposta finale e si manda. Prima, però, la regola di grounding (nel codice,
+  //   non solo nel prompt): se in tutto il turno non è stato chiamato nessuno strumento e la
+  //   risposta parla di dati, al suo posto va un errore.
+  // Il prezzo: la risposta finale arriva tutta insieme; intanto si vedono le etichette dei tool.
   let toolCalled = false;
   let held = "";
+  function* finalAnswer(): Generator<SseEvent> {
+    const text = held.trim();
+    held = "";
+    if (!text) return;
+    if (!toolCalled && isUngroundedAnswer(text)) {
+      console.warn(JSON.stringify({ event: "copilot.ungrounded_answer", conversationId: input.conversationId, chars: text.length }));
+      yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
+      return;
+    }
+    yield { type: "token", text };
+  }
   const log = deps.logToolCall ?? jsonToolCallLogger;
 
   try {
@@ -110,9 +123,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
         if (meta.langgraph_node !== MODEL_NODE) continue;
         if (!AIMessageChunk.isInstance(message) && !AIMessage.isInstance(message)) continue;
         if ((message.tool_calls?.length ?? 0) > 0) continue;
-        if (typeof message.content !== "string" || !message.content) continue;
-        if (toolCalled) yield { type: "token", text: message.content };
-        else held += message.content;
+        if (typeof message.content === "string") held += message.content;
         continue;
       }
 
@@ -122,11 +133,14 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
         if (node === MODEL_NODE) {
           for (const m of messages) {
             if (!AIMessage.isInstance(m)) continue;
-            for (const call of m.tool_calls ?? []) {
-              if (!toolCalled) {
-                toolCalled = true;
-                held = "";
-              }
+            const calls = m.tool_calls ?? [];
+            if (calls.length === 0) {
+              yield* finalAnswer(); // passaggio finito senza strumenti: è la risposta
+              continue;
+            }
+            toolCalled = true;
+            held = ""; // narrazione di un passaggio con strumenti: non si mostra
+            for (const call of calls) {
               yield { type: "tool_start", tool: call.name, label: TOOL_LABELS[call.name] ?? "Cerco nei dati" };
             }
           }
@@ -141,14 +155,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       }
     }
 
-    if (!toolCalled && held) {
-      if (isUngroundedAnswer(held)) {
-        console.warn(JSON.stringify({ event: "copilot.ungrounded_answer", conversationId: input.conversationId, chars: held.length }));
-        yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
-      } else {
-        yield { type: "token", text: held };
-      }
-    }
+    yield* finalAnswer(); // testo rimasto senza la chiusura del passaggio (non dovrebbe succedere)
     yield { type: "done" };
   } catch (err) {
     if (input.signal.aborted) return; // il manager ha chiuso la chat: nessuno ascolta più

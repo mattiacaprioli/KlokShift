@@ -4,7 +4,13 @@ import { createChatModel, loadLlmConfig } from "./model.js";
 
 describe("loadLlmConfig", () => {
   it("senza impostazioni usa Ollama in locale, come in sviluppo", () => {
-    expect(loadLlmConfig({})).toEqual({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434" });
+    expect(loadLlmConfig({})).toEqual({ provider: "ollama", model: "qwen3:8b", baseUrl: "http://localhost:11434", think: false });
+  });
+
+  it("OLLAMA_THINK decide il ragionamento; con un altro modello e senza la variabile non si passa", () => {
+    expect(loadLlmConfig({ OLLAMA_MODEL: "qwen3:8b", OLLAMA_THINK: "false" })).toMatchObject({ model: "qwen3:8b", think: false });
+    expect(loadLlmConfig({ OLLAMA_THINK: "true" })).toMatchObject({ think: true });
+    expect(loadLlmConfig({ OLLAMA_MODEL: "llama3.1:8b" })).not.toHaveProperty("think");
   });
 
   it("legge modello e indirizzo dal .env", () => {
@@ -33,6 +39,13 @@ describe("createChatModel", () => {
     const model = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434" });
     expect(model).toBeInstanceOf(ChatOllama);
     expect((model as ChatOllama).model).toBe("qwen2.5:7b");
+  });
+
+  it("passa think solo se è impostato", () => {
+    const thinking = createChatModel({ provider: "ollama", model: "qwen3:8b", baseUrl: "http://localhost:11434", think: false });
+    expect((thinking as ChatOllama).think).toBe(false);
+    const plain = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434" });
+    expect((plain as ChatOllama).think).toBeUndefined();
   });
 
   it("Bedrock non è ancora pronto e lo dice chiaramente", () => {

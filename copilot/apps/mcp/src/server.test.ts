@@ -131,10 +131,13 @@ describe("tool MCP: sedi e turni", () => {
     expect(fake.shiftRequests[0]!.searchParams.get("select")).not.toMatch(/email|phone/);
   });
 
-  it("list_shifts rifiuta più di 31 giorni", async () => {
+  it("list_shifts rifiuta più di 31 giorni e dice come dividere il periodo", async () => {
     await connect();
     const result = await client.callTool({ name: "list_shifts", arguments: { venueId: CENTRO, from: "2026-12-01", to: "2027-01-15" } });
     expect(result.isError).toBe(true);
+    expect(text(result)).toBe(
+      "Periodo troppo lungo: al massimo 31 giorni per chiamata. Dividilo: prima dal 2026-12-01 al 2027-01-01, poi dal 2027-01-02 al 2027-01-15.",
+    );
   });
 
   it("get_shift di un turno di un'altra sede risponde come se non esistesse", async () => {

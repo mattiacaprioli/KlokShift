@@ -2,7 +2,7 @@ import { getManagedVenues } from "@copilot/db";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { daysBetween, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
+import { checkPeriod, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
 
 // Team, assenze e ore. Ogni tool ha il suo permesso, come nell'app:
 // «Turni» per vedere il team e le assenze (senza il tipo), «Ore» per le ore lavorate.
@@ -106,14 +106,14 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
   server.registerTool(
     "list_absences",
     {
-      description: "Chi della sede è assente in un periodo (massimo 31 giorni): date, orari e stato, mai il tipo di assenza.",
+      description: `Chi della sede è assente in un periodo (massimo ${MAX_DAYS.absences} giorni): date, orari e stato, mai il tipo di assenza.`,
       inputSchema: { venueId: z.uuid(), from: isoDate, to: isoDate },
       annotations: { readOnlyHint: true },
     },
     ({ venueId, from, to }) =>
       safely(async () => {
-        if (from > to) return fail("La data di inizio è dopo quella di fine.");
-        if (daysBetween(from, to) > MAX_DAYS) return fail(`Chiedi al massimo ${MAX_DAYS} giorni alla volta.`);
+        const invalid = checkPeriod(from, to, MAX_DAYS.absences);
+        if (invalid) return invalid;
 
         const venues = await getManagedVenues(supabase, "shifts");
         if (!venues.some((v) => v.id === venueId)) return fail(NO_VENUE_ACCESS);
@@ -146,14 +146,14 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
   server.registerTool(
     "get_worked_hours",
     {
-      description: "Le ore lavorate da ogni persona di una sede in un periodo (massimo 31 giorni), come nella schermata Ore. Serve il permesso «Ore».",
+      description: `Le ore lavorate da ogni persona di una sede in un periodo (massimo ${MAX_DAYS.hours} giorni), come nella schermata Ore. Serve il permesso «Ore».`,
       inputSchema: { venueId: z.uuid(), from: isoDate, to: isoDate },
       annotations: { readOnlyHint: true },
     },
     ({ venueId, from, to }) =>
       safely(async () => {
-        if (from > to) return fail("La data di inizio è dopo quella di fine.");
-        if (daysBetween(from, to) > MAX_DAYS) return fail(`Chiedi al massimo ${MAX_DAYS} giorni alla volta.`);
+        const invalid = checkPeriod(from, to, MAX_DAYS.hours);
+        if (invalid) return invalid;
 
         const venue = (await getManagedVenues(supabase, "hours")).find((v) => v.id === venueId);
         if (!venue) return fail("Per le ore lavorate serve il permesso «Ore» su questa sede.");

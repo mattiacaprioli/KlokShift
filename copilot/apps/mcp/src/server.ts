@@ -2,7 +2,7 @@ import { getManagedVenues, type VerifiedUser } from "@copilot/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { daysBetween, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
+import { checkPeriod, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
 import { registerStaffTools } from "./staff.js";
 
 const SHIFT_NOT_FOUND = "Turno non trovato.";
@@ -94,7 +94,7 @@ export function buildServer(
     "list_shifts",
     {
       description:
-        "I turni di una sede in un periodo di al massimo 31 giorni: orari, persone assegnate (nome e ruolo), posti e stato di bozza. Per sapere chi lavora basta questo.",
+        `I turni di una sede in un periodo di al massimo ${MAX_DAYS.shifts} giorni: orari, persone assegnate (nome e ruolo), posti e stato di bozza. Per sapere chi lavora basta questo.`,
       inputSchema: {
         venueId: z.uuid(),
         from: isoDate,
@@ -105,9 +105,8 @@ export function buildServer(
     },
     ({ venueId, from, to, onlyDrafts }) =>
       safely(async () => {
-        if (from > to) return fail("La data di inizio è dopo quella di fine.");
-        if (daysBetween(from, to) > MAX_DAYS)
-          return fail(`Chiedi al massimo ${MAX_DAYS} giorni alla volta.`);
+        const invalid = checkPeriod(from, to, MAX_DAYS.shifts);
+        if (invalid) return invalid;
 
         const venues = await venuesWithShifts();
         if (!venues.some((v) => v.id === venueId)) return fail(NO_VENUE_ACCESS);

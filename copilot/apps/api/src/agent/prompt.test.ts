@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findGlossaryViolations, GLOSSARY_FORBIDDEN } from "./glossary.js";
-import { buildSystemPrompt } from "./prompt.js";
+import { buildSystemPrompt, dateRanges } from "./prompt.js";
 
 describe("buildSystemPrompt", () => {
   it("dice al modello che giorno è, nel fuso italiano", () => {
@@ -47,5 +47,24 @@ describe("findGlossaryViolations", () => {
     const prompt = buildSystemPrompt();
     expect(prompt).toContain("le risposte precedenti possono essere superate e non sono una fonte");
     expect(prompt).toContain("Non nominare mai gli strumenti e non scrivere id");
+  });
+
+  it("scrive i periodi già calcolati, nel fuso italiano", () => {
+    const prompt = buildSystemPrompt(new Date("2026-12-08T16:00:00Z")); // martedì
+    expect(prompt).toContain("questa settimana: dal 2026-12-07 al 2026-12-13");
+    expect(prompt).toContain("questo mese: dal 2026-12-01 al 2026-12-31");
+    expect(prompt).toContain("fermati a oggi (2026-12-08)");
+  });
+});
+
+describe("dateRanges", () => {
+  it("settimane da lunedì a domenica, anche di domenica", () => {
+    expect(dateRanges("2026-12-13").thisWeek).toEqual({ from: "2026-12-07", to: "2026-12-13" });
+    expect(dateRanges("2026-12-13").nextWeek).toEqual({ from: "2026-12-14", to: "2026-12-20" });
+  });
+
+  it("mesi a cavallo dell'anno", () => {
+    expect(dateRanges("2027-01-15").lastMonth).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(dateRanges("2027-02-10").thisMonth).toEqual({ from: "2027-02-01", to: "2027-02-28" });
   });
 });

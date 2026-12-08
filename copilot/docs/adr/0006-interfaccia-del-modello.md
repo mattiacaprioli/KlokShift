@@ -14,7 +14,7 @@ In sviluppo serve un modello gratuito e locale; in produzione un modello affidab
 
 ## Decisione
 
-Interfaccia unica. Sviluppo: Ollama (`qwen2.5:7b`). Produzione: Amazon Bedrock a Francoforte; il modello si sceglie in M5 confrontandone 2–3 con le eval (qualità, velocità, costo per bozza).
+Interfaccia unica. Sviluppo: Ollama (`qwen3:8b`, con `OLLAMA_THINK=false`; fino al 08/12 `qwen2.5:7b`, che nelle domande successive spesso rispondeva senza chiamare gli strumenti). Produzione: Amazon Bedrock a Francoforte; il modello si sceglie in M5 confrontandone 2–3 con le eval (qualità, velocità, costo per bozza).
 
 ## Conseguenze
 

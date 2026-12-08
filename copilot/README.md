@@ -53,7 +53,7 @@ Tutto sul Mac, niente di remoto: Supabase completo (Auth, REST, migration), Olla
    - `copilot/.env`: `SUPABASE_URL=http://127.0.0.1:54321` e `SUPABASE_PUBLISHABLE_KEY=…`
    - `.env.copilot.local` nella root: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (la stessa chiave)
      e `EXPO_PUBLIC_COPILOT_API_URL=http://localhost:3100`. Vale solo per `yarn web:copilot`: l'app Expo non la legge.
-3. **Modello**: `ollama pull qwen2.5:7b` (Ollama aperto).
+3. **Modello**: `ollama pull qwen3:8b` (Ollama aperto).
 4. **Tre terminali**:
    ```bash
    cd copilot && yarn dev:mcp     # server MCP, porta 3101
