@@ -6,6 +6,7 @@ import {
   getVenueCalendar,
   saveVenueClosure,
   setVenueRestDays,
+  setVenueSchedulingRules,
   getMyClosedVenues,
   getMyVenues,
   setVenueClosed,
@@ -123,6 +124,16 @@ export function useSetVenueRestDays() {
     mutationFn: (vars: { venueId: string; days: number[] }) => setVenueRestDays(vars.venueId, vars.days),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["venues", "closures"] });
+      qc.invalidateQueries({ queryKey: qk.venues.mine });
+    },
+  });
+}
+
+export function useSetVenueSchedulingRules() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: setVenueSchedulingRules,
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.venues.mine });
     },
   });

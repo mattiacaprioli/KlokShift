@@ -300,6 +300,11 @@ const PATTERNS: { match: string[]; message: string }[] = [
     message: "Controlla orari e persone che servono nel modello.",
   },
   {
+    match: ["scheduling_rules_invalid"],
+    message:
+      "Regole non valide: riposo fino a 24 ore, e le ore del giorno non possono superare quelle della settimana.",
+  },
+  {
     match: ["break_rule_invalid"],
     message:
       "Regola della pausa non valida: soglia da 1 a 24 ore, pausa da 5 a 240 minuti.",

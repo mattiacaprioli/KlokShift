@@ -9,9 +9,10 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { BreakPolicyCard } from "./BreakPolicyCard";
 import { ClockMethodCard } from "./ClockMethodCard";
 import { PlanningVisibilityCard } from "./PlanningVisibilityCard";
+import { SchedulingRulesCard } from "./SchedulingRulesCard";
 import { VenueFormCard } from "./VenueFormCard";
 
-export type VenueEditTab = "dati" | "timbrature" | "pausa" | "organico";
+export type VenueEditTab = "dati" | "timbrature" | "pausa" | "organico" | "regole";
 
 /**
  * Come la scheda staff: altezza stabile e form montati anche nei tab nascosti.
@@ -63,6 +64,7 @@ export function VenueEditDialog({
         ]
       : []),
     ...(canManageVenue ? [{ id: "organico" as const, label: "Team" }] : []),
+    ...(canManageVenue ? [{ id: "regole" as const, label: "Regole turni" }] : []),
   ];
   const tab = tabs.some((item) => item.id === selected) ? selected : tabs[0].id;
 
@@ -184,6 +186,7 @@ export function VenueEditDialog({
                 {item.id === "timbrature" ? <ClockMethodCard venue={venue} embedded /> : null}
                 {item.id === "pausa" ? <BreakPolicyCard venue={venue} embedded /> : null}
                 {item.id === "organico" ? <PlanningVisibilityCard venue={venue} embedded /> : null}
+                {item.id === "regole" ? <SchedulingRulesCard venue={venue} embedded /> : null}
               </div>
             ))}
           </div>

@@ -81,6 +81,76 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_conversations: {
+        Row: {
+          created_at: string
+          id: string
+          last_message_at: string
+          title: string | null
+          user_id: string
+          venue_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          title?: string | null
+          user_id: string
+          venue_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          title?: string | null
+          user_id?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_conversations_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_messages: {
+        Row: {
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          role: string
+          status: string
+        }
+        Insert: {
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          role: string
+          status?: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       archive_reminders: {
         Row: {
           archive_until: string
@@ -1597,6 +1667,9 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean
@@ -1617,6 +1690,9 @@ export type Database = {
           description?: string | null
           id?: string
           logo_url?: string | null
+          max_daily_minutes?: number
+          max_weekly_minutes?: number
+          min_rest_minutes?: number
           name: string
           rest_days?: number[]
           staff_sees_planning?: boolean
@@ -1637,6 +1713,9 @@ export type Database = {
           description?: string | null
           id?: string
           logo_url?: string | null
+          max_daily_minutes?: number
+          max_weekly_minutes?: number
+          min_rest_minutes?: number
           name?: string
           rest_days?: number[]
           staff_sees_planning?: boolean
@@ -2071,6 +2150,15 @@ export type Database = {
       accept_legal_terms: {
         Args: { p_version: string; p_workspace: string }
         Returns: undefined
+      }
+      add_copilot_message: {
+        Args: {
+          p_content: string
+          p_conversation: string
+          p_role: string
+          p_status?: string
+        }
+        Returns: string
       }
       add_member: {
         Args: {
@@ -2563,6 +2651,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      create_copilot_conversation: {
+        Args: { p_venue: string }
+        Returns: string
       }
       create_shifts: { Args: { p_plans: Json }; Returns: string[] }
       create_venue: {
@@ -3330,6 +3422,9 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean
@@ -3364,6 +3459,9 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean
@@ -3393,6 +3491,9 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean
@@ -3425,6 +3526,9 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean
@@ -3458,6 +3562,46 @@ export type Database = {
           description: string | null
           id: string
           logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
+          name: string
+          rest_days: number[]
+          staff_sees_planning: boolean
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "venues"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_venue_scheduling_rules: {
+        Args: {
+          p_max_daily_minutes: number
+          p_max_weekly_minutes: number
+          p_min_rest_minutes: number
+          p_venue: string
+        }
+        Returns: {
+          address: string | null
+          break_clocked: boolean
+          break_paid: boolean
+          break_rule_after_minutes: number | null
+          break_rule_minutes: number | null
+          city: string | null
+          clock_auto_approve: boolean
+          clock_method: Database["public"]["Enums"]["clock_method"]
+          closed_at: string | null
+          created_at: string
+          cuisine_type: string | null
+          description: string | null
+          id: string
+          logo_url: string | null
+          max_daily_minutes: number
+          max_weekly_minutes: number
+          min_rest_minutes: number
           name: string
           rest_days: number[]
           staff_sees_planning: boolean

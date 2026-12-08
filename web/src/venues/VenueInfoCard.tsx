@@ -3,6 +3,7 @@ import {
   clockMethodLabel,
 } from "@/features/clock/methods";
 import type { Venue } from "@/features/venues/api";
+import { describeSchedulingRules, schedulingRulesOf } from "@/features/venues/schedulingRules";
 import { cn } from "@/lib/cn";
 import { formatBreakMinutes } from "@/lib/format";
 import type { ReactNode } from "react";
@@ -86,7 +87,7 @@ export function VenueInfoCard({
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-t3">
           Come si lavora qui
         </h3>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <RuleTile
             label="Timbratura"
             value={clockMethodLabel(venue.clock_method)}
@@ -138,6 +139,13 @@ export function VenueInfoCard({
             }
             onEdit={canEditVenue ? () => onEdit("organico") : undefined}
             lockedHint="Lo cambia il titolare."
+          />
+          <RuleTile
+            label="Regole dei turni"
+            value={describeSchedulingRules(schedulingRulesOf(venue))}
+            effect="Riposo minimo e ore massime: il Copilot non propone turni che le superano."
+            onEdit={canEditVenue ? () => onEdit("regole") : undefined}
+            lockedHint="Le cambia chi gestisce la sede."
           />
         </div>
       </section>

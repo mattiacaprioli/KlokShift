@@ -147,3 +147,20 @@ export async function deleteVenueClosure(closureId: string): Promise<void> {
   const { error } = await supabase.rpc("delete_venue_closure", { p_closure: closureId });
   if (error) throw new Error(error.message);
 }
+
+/** Regole di pianificazione della sede (0 = nessun vincolo). Solo con il permesso «Sede». */
+export async function setVenueSchedulingRules(input: {
+  venueId: string;
+  minRestMinutes: number;
+  maxDailyMinutes: number;
+  maxWeeklyMinutes: number;
+}): Promise<Venue> {
+  const { data, error } = await supabase.rpc("set_venue_scheduling_rules", {
+    p_venue: input.venueId,
+    p_min_rest_minutes: input.minRestMinutes,
+    p_max_daily_minutes: input.maxDailyMinutes,
+    p_max_weekly_minutes: input.maxWeeklyMinutes,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
