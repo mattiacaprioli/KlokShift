@@ -151,6 +151,72 @@ export type Database = {
           },
         ]
       }
+      ai_proposals: {
+        Row: {
+          applied: Json | null
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: string
+          payload: Json
+          source: string
+          status: string
+          venue_id: string
+          version: number
+          week_start: string
+        }
+        Insert: {
+          applied?: Json | null
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          payload: Json
+          source?: string
+          status?: string
+          venue_id: string
+          version: number
+          week_start: string
+        }
+        Update: {
+          applied?: Json | null
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          payload?: Json
+          source?: string
+          status?: string
+          venue_id?: string
+          version?: number
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_proposals_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_proposals_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       archive_reminders: {
         Row: {
           archive_until: string
@@ -2318,6 +2384,10 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_copilot_proposal: {
+        Args: { p_indexes?: number[]; p_proposal: string }
+        Returns: Json
+      }
       approve_clock_record: {
         Args: { p_assignment: string }
         Returns: {
@@ -2658,6 +2728,15 @@ export type Database = {
       }
       create_copilot_conversation: {
         Args: { p_venue: string }
+        Returns: string
+      }
+      create_copilot_proposal: {
+        Args: {
+          p_conversation?: string
+          p_payload: Json
+          p_venue: string
+          p_week_start: string
+        }
         Returns: string
       }
       create_shifts: { Args: { p_plans: Json }; Returns: string[] }
@@ -3204,6 +3283,10 @@ export type Database = {
       }
       register_push_token: {
         Args: { p_platform: string; p_token: string }
+        Returns: undefined
+      }
+      reject_copilot_proposal: {
+        Args: { p_note?: string; p_proposal: string }
         Returns: undefined
       }
       remove_member: {
