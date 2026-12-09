@@ -10,3 +10,5 @@ export type {
   SchedulingRules,
 } from "./snapshot.js";
 export { blockingOnly, validateAssignment, validateProposal } from "./validate.js";
+export { planWeek } from "./plan.js";
+export type { Plan, PlanOptions, PlannedAssignment, UncoveredSlot } from "./plan.js";

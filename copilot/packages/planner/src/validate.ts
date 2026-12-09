@@ -89,6 +89,9 @@ export function validateAssignment(snapshot: PlanningSnapshot, proposed: Assignm
   // R5 / R6: gli altri impegni della persona, in tutte le sedi.
   const others = spansOf(snapshot, person, proposed);
   const rules = snapshot.venue.rules;
+  // Già nel turno: lo dice il turno stesso, anche se gli impegni non lo riportano.
+  const alreadyIn = shift.assignments.some((x) => x.venueMemberId === person.venueMemberId);
+  if (alreadyIn && !others.some((o) => o.shiftId === shift.id)) add("R5", `${who} è già in questo turno.`);
   for (const other of others) {
     if (other.shiftId === shift.id) {
       add("R5", `${who} è già in questo turno.`);

@@ -107,6 +107,13 @@ describe("validateAssignment", () => {
     expect(rules(snap, emma())).toEqual(["R5"]);
   });
 
+  it("R5: già assegnata al turno, anche se gli impegni non lo riportano", () => {
+    const snap = snapshot({
+      shifts: [shift("cena-mar", "2026-12-15", "18:00", "23:00", { assignments: [{ id: "a1", venueMemberId: "vm-emma", roleId: SALA, status: "assigned" }] })],
+    });
+    expect(rules(snap, emma())).toContain("R5");
+  });
+
   it("R5: due volte nello stesso turno, anche solo tra le proposte", () => {
     expect(rules(snapshot(), emma(), [emma()])).toContain("R5");
   });
