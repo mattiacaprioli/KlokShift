@@ -80,7 +80,7 @@ afterEach(async () => {
 });
 
 describe("tool MCP: sedi e turni", () => {
-  it("espone 6 tool, tutti in sola lettura", async () => {
+  it("espone 7 tool: 6 di sola lettura, e la bozza che non tocca i turni", async () => {
     await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -90,8 +90,11 @@ describe("tool MCP: sedi e turni", () => {
       "list_shifts",
       "list_staff",
       "list_venues",
+      "propose_schedule",
     ]);
-    expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
+    const writers = tools.filter((t) => !t.annotations?.readOnlyHint);
+    expect(writers.map((t) => t.name)).toEqual(["propose_schedule"]);
+    expect(writers[0]?.annotations?.destructiveHint).toBe(false);
   });
 
   it("list_venues mostra solo le sedi con «Turni»", async () => {

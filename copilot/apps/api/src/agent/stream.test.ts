@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ERRORS, isUngroundedAnswer, streamCopilotReply } from "./stream.js";
+import { ERRORS, isUngroundedAnswer, proposalEventOf, streamCopilotReply } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -107,5 +107,21 @@ describe("isUngroundedAnswer", () => {
     expect(isUngroundedAnswer("Ciao! Come posso aiutarti?")).toBe(false);
     expect(isUngroundedAnswer("Di quale sede vuoi vedere i turni?")).toBe(false);
     expect(isUngroundedAnswer("Prego, a presto.")).toBe(false);
+  });
+});
+
+describe("proposalEventOf", () => {
+  it("dal risultato dello strumento all'evento per la dashboard", () => {
+    expect(proposalEventOf(JSON.stringify({ proposalId: "p-1", covered: 12, uncoveredPositions: 2 }))).toEqual({
+      type: "proposal",
+      proposalId: "p-1",
+      summary: "12 posti coperti, 2 scoperti",
+    });
+    expect(proposalEventOf(JSON.stringify({ proposalId: "p-2", covered: 1, uncoveredPositions: 0 }))?.summary).toBe("1 posto coperto");
+  });
+
+  it("niente evento se non c'è una bozza", () => {
+    expect(proposalEventOf(JSON.stringify({ proposalId: null, message: "Niente da riempire" }))).toBeNull();
+    expect(proposalEventOf("non json")).toBeNull();
   });
 });

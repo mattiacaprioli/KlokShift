@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { checkPeriod, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
+import { registerProposalTools } from "./proposals.js";
 import { registerStaffTools } from "./staff.js";
 
 const SHIFT_NOT_FOUND = "Turno non trovato.";
@@ -166,6 +167,7 @@ export function buildServer(
   );
 
   registerStaffTools(server, supabase);
+  registerProposalTools(server, supabase);
 
   return server;
 }

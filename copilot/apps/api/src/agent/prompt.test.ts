@@ -60,6 +60,12 @@ describe("findGlossaryViolations", () => {
     expect(prompt).toContain("fermati a oggi (2026-12-08)");
     expect(prompt).toContain("gli ultimi 12 mesi: dal 2025-12-08 al 2026-12-08");
   });
+
+  it("sa che può solo proporre una bozza, mai assegnare", () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toContain("klokshift_propose_schedule");
+    expect(prompt).toContain("sono «proposte»");
+  });
 });
 
 describe("dateRanges", () => {

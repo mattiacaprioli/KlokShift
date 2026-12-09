@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@copilot/db": "0.0.0",
+    "@copilot/planner": "0.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.108.2",
     "jose": "^6.2.18",

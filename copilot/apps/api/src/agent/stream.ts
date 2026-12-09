@@ -20,7 +20,27 @@ const TOOL_LABELS: Record<string, string> = {
   klokshift_list_staff: "Guardo il team",
   klokshift_list_absences: "Controllo le assenze",
   klokshift_get_worked_hours: "Calcolo le ore",
+  klokshift_propose_schedule: "Preparo la bozza dei turni",
 };
+
+const PROPOSE_TOOL = "klokshift_propose_schedule";
+
+/** Dal risultato di propose_schedule all'evento `proposal` (null se non ha creato una bozza). */
+export function proposalEventOf(content: unknown): SseEvent | null {
+  if (typeof content !== "string") return null;
+  try {
+    const data = JSON.parse(content) as { proposalId?: unknown; covered?: unknown; uncoveredPositions?: unknown };
+    if (typeof data.proposalId !== "string") return null;
+    const covered = Number(data.covered ?? 0);
+    const uncovered = Number(data.uncoveredPositions ?? 0);
+    const summary =
+      `${covered} ${covered === 1 ? "posto coperto" : "posti coperti"}` +
+      (uncovered > 0 ? `, ${uncovered} ${uncovered === 1 ? "scoperto" : "scoperti"}` : "");
+    return { type: "proposal", proposalId: data.proposalId, summary };
+  } catch {
+    return null;
+  }
+}
 
 export const ERRORS = {
   mcp_unavailable: "Non riesco a leggere i dati di KlokShift in questo momento. Riprova tra poco.",
@@ -146,7 +166,13 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
           }
         } else if (node === TOOLS_NODE) {
           for (const m of messages) {
-            if (ToolMessage.isInstance(m)) yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
+            if (!ToolMessage.isInstance(m)) continue;
+            yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
+            // La bozza creata: la dashboard ci appoggia il riquadro per approvarla.
+            if (m.name === PROPOSE_TOOL && m.status !== "error") {
+              const proposal = proposalEventOf(m.content);
+              if (proposal) yield proposal;
+            }
           }
         } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some((m) => ToolMessage.isInstance(m) && m.status === "error")) {
           // Il limite dei tool è scattato (8 chiamate): lo diciamo in modo comprensibile.
