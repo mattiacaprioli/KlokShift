@@ -19,7 +19,7 @@ export type {
 } from "./conversations.js";
 
 export { createProposalStore, ProposalError } from "./proposals.js";
-export type { ProposalErrorCode, ProposalStore } from "./proposals.js";
+export type { ProposalErrorCode, ProposalListOptions, ProposalPage, ProposalStore } from "./proposals.js";
 export type {
   ApproveResult,
   ProposalAssignment,

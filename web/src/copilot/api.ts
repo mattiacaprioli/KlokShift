@@ -54,12 +54,25 @@ export type CopilotConversation = {
   lastMessageAt: string;
 };
 
+export type ProposalFilters = {
+  venueId?: string;
+  /** «decided» = lo storico: tutto tranne «da decidere». */
+  status?: ProposalStatus | "decided";
+  /** Il lunedì, "AAAA-MM-GG". */
+  weekStart?: string;
+  cursor?: string;
+  limit?: number;
+};
+
+export type ProposalPage = { proposals: ProposalSummary[]; nextCursor: string | null };
+
 export type CopilotApi = {
   listConversations(): Promise<CopilotConversation[]>;
   createConversation(venueId: string): Promise<string>;
   getConversation(id: string): Promise<CopilotTranscript>;
   sendMessage(id: string, text: string, signal: AbortSignal): AsyncGenerator<SseEvent>;
-  listProposals(venueId: string, status?: ProposalStatus): Promise<ProposalSummary[]>;
+  /** Le bozze dalla più nuova, a pagine; senza sede, tutte quelle che puoi vedere. */
+  listProposals(filters?: ProposalFilters): Promise<ProposalPage>;
   getProposal(id: string): Promise<ProposalView>;
   /** Senza `indexes` approva tutto. Tutto o niente: con un conflitto non scrive nulla. */
   approveProposal(id: string, indexes?: number[]): Promise<ApproveResult>;
@@ -137,10 +150,11 @@ export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThi
       yield* readSseEvents(res.body);
     },
 
-    async listProposals(venueId, status) {
-      const query = new URLSearchParams({ venueId, ...(status ? { status } : {}) });
+    async listProposals(filters = {}) {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") query.set(key, String(value));
       const res = await request(`/copilot/proposals?${query}`);
-      return ((await res.json()) as { proposals: ProposalSummary[] }).proposals;
+      return (await res.json()) as ProposalPage;
     },
 
     async getProposal(id) {

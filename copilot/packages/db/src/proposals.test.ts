@@ -55,13 +55,36 @@ const ROW = {
 };
 
 describe("createProposalStore", () => {
-  it("l'elenco conta coperti, posti scoperti e avvisi", async () => {
+  it("l'elenco conta coperti, posti scoperti e avvisi, con i filtri", async () => {
     const { store, calls } = storeWith({ ai_proposals: { body: [ROW] } });
-    const [summary] = await store.list("v-centro", { status: "pending" });
-    expect(summary).toMatchObject({ id: "p-1", weekStart: "2026-12-14", covered: 2, uncoveredPositions: 2, warnings: 1 });
-    expect(calls[0]?.url).toContain("venue_id=eq.v-centro");
-    expect(calls[0]?.url).toContain("status=eq.pending");
-    expect(calls[0]?.url).toContain("order=created_at.desc");
+    const page = await store.list({ venueId: "v-centro", status: "pending", weekStart: "2026-12-14" });
+    expect(page.proposals[0]).toMatchObject({ id: "p-1", weekStart: "2026-12-14", covered: 2, uncoveredPositions: 2, warnings: 1 });
+    expect(page.nextCursor).toBeNull();
+    const url = decodeURIComponent(calls[0]!.url);
+    expect(url).toContain("venue_id=eq.v-centro");
+    expect(url).toContain("status=eq.pending");
+    expect(url).toContain("week_start=eq.2026-12-14");
+    expect(url).toContain("order=created_at.desc,id.desc");
+  });
+
+  it("a pagine: una riga in più dice che ce n'è un'altra, il cursore riparte da lì", async () => {
+    const rows = [1, 2, 3].map((n) => ({ ...ROW, id: `0000000${n}-0000-4000-8000-000000000000`, created_at: `2026-12-0${n}T10:00:00Z` }));
+    const { store, calls } = storeWith({ ai_proposals: { body: rows } });
+    const first = await store.list({ status: "decided", limit: 2 });
+    expect(first.proposals).toHaveLength(2);
+    expect(first.nextCursor).not.toBeNull();
+    expect(decodeURIComponent(calls[0]!.url)).toContain("status=neq.pending");
+
+    await store.list({ status: "decided", limit: 2, cursor: first.nextCursor! });
+    expect(decodeURIComponent(calls[1]!.url)).toContain(
+      "or=(created_at.lt.2026-12-02T10:00:00Z,and(created_at.eq.2026-12-02T10:00:00Z,id.lt.00000002-0000-4000-8000-000000000000))",
+    );
+  });
+
+  it("un cursore manomesso è un errore, non una query", async () => {
+    const { store, calls } = storeWith({ ai_proposals: { body: [] } });
+    await expect(store.list({ cursor: "non-un-cursore" })).rejects.toEqual(new ProposalError("proposal_invalid"));
+    expect(calls).toEqual([]);
   });
 
   it("la bozza arriva con orari, nomi e ruoli di oggi, e la posizione di ogni assegnazione", async () => {

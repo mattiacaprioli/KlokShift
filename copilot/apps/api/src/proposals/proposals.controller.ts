@@ -14,7 +14,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { ProposalError, type ApproveResult, type ProposalStore, type ProposalSummary, type ProposalView } from "@copilot/db";
+import { ProposalError, type ApproveResult, type ProposalPage, type ProposalStore, type ProposalView } from "@copilot/db";
 import { z } from "zod";
 import { type AuthenticatedRequest, SupabaseAuthGuard } from "../auth/supabase-auth.guard.js";
 
@@ -27,7 +27,14 @@ export const PROPOSAL_STORES = Symbol("PROPOSAL_STORES");
 export type ProposalStores = (token: string) => ProposalStore;
 
 const STATUSES = ["pending", "approved", "partially_approved", "rejected", "superseded", "expired"] as const;
-const listQuery = z.object({ venueId: z.uuid(), status: z.enum(STATUSES).optional() });
+const listQuery = z.object({
+  venueId: z.uuid().optional(),
+  // «decided» = lo storico: tutto tranne «da decidere».
+  status: z.enum([...STATUSES, "decided"]).optional(),
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
 // Senza indici si approva tutto; con gli indici solo quelle assegnazioni (0-based, come nella bozza).
 const approveBody = z.object({ indexes: z.array(z.number().int().min(0)).min(1).max(500).optional() }).strict();
 const rejectBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
@@ -73,10 +80,10 @@ async function translated<T>(work: Promise<T>): Promise<T> {
 export class ProposalsController {
   constructor(@Inject(PROPOSAL_STORES) private readonly stores: ProposalStores) {}
 
+  /** Le bozze dalla più nuova, a pagine: senza sede, tutte quelle che puoi vedere. */
   @Get()
-  async list(@Query() query: unknown, @Req() req: AuthenticatedRequest): Promise<{ proposals: ProposalSummary[] }> {
-    const { venueId, status } = parse(listQuery, query);
-    return { proposals: await translated(this.stores(req.user.token).list(venueId, { status })) };
+  async list(@Query() query: unknown, @Req() req: AuthenticatedRequest): Promise<ProposalPage> {
+    return translated(this.stores(req.user.token).list(parse(listQuery, query)));
   }
 
   @Get(":id")

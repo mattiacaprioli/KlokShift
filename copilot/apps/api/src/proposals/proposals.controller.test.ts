@@ -45,9 +45,10 @@ function fakeStore(token: string): ProposalStore {
     if (id === CONFLICTING) throw new ProposalError("proposal_conflicts", CONFLICTS);
   };
   return {
-    async list(venueId, options) {
-      log("list", venueId, options);
-      return [VIEW];
+    async list(options) {
+      log("list", options);
+      if (options?.cursor === "rotto") throw new ProposalError("proposal_invalid");
+      return { proposals: [VIEW], nextCursor: "c2" };
     },
     async get(id) {
       log("get", id);
@@ -107,11 +108,21 @@ describe("API delle bozze", () => {
     expect((await api().post(`/copilot/proposals/${PENDING}/approve`).send({})).status).toBe(401);
   });
 
-  it("elenca le bozze di una sede, filtrate per stato, con il token dell'utente", async () => {
-    const res = await api().get(`/copilot/proposals?venueId=${VENUE}&status=pending`).set(auth());
+  it("elenca le bozze a pagine, con filtri e il token dell'utente", async () => {
+    const res = await api()
+      .get(`/copilot/proposals?venueId=${VENUE}&status=decided&weekStart=2026-12-14&cursor=c1&limit=10`)
+      .set(auth());
     expect(res.status).toBe(200);
-    expect(res.body.proposals).toHaveLength(1);
-    expect(calls.at(-1)).toEqual({ method: "list", args: [VENUE, { status: "pending" }], token });
+    expect(res.body).toMatchObject({ proposals: [{ id: PENDING }], nextCursor: "c2" });
+    expect(calls.at(-1)).toEqual({
+      method: "list",
+      args: [{ venueId: VENUE, status: "decided", weekStart: "2026-12-14", cursor: "c1", limit: 10 }],
+      token,
+    });
+
+    // Senza sede: tutte quelle che l'utente può vedere.
+    expect((await api().get("/copilot/proposals?status=pending").set(auth())).status).toBe(200);
+    expect(calls.at(-1)?.args).toEqual([{ status: "pending" }]);
   });
 
   it("legge una bozza; se non la vedi è 404", async () => {
@@ -164,6 +175,8 @@ describe("API delle bozze", () => {
   it("input sbagliati: 400", async () => {
     const bad = [
       api().get("/copilot/proposals?venueId=centro").set(auth()),
+      api().get("/copilot/proposals?limit=500").set(auth()),
+      api().get("/copilot/proposals?cursor=rotto").set(auth()),
       api().get(`/copilot/proposals?venueId=${VENUE}&status=boh`).set(auth()),
       api().get("/copilot/proposals/non-un-uuid").set(auth()),
       api().post(`/copilot/proposals/${PENDING}/approve`).set(auth()).send({ indexes: [] }),
@@ -172,6 +185,6 @@ describe("API delle bozze", () => {
       api().post(`/copilot/proposals/${PENDING}/approve`).set(auth()).send({ all: true }),
       api().post(`/copilot/proposals/${PENDING}/reject`).set(auth()).send({ note: "x".repeat(501) }),
     ];
-    expect((await Promise.all(bad)).map((r) => r.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
+    expect((await Promise.all(bad)).map((r) => r.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
   });
 });

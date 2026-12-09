@@ -123,3 +123,25 @@ export function proposalErrorMessage(error: unknown): string {
   }
   return "Il Copilot non risponde in questo momento. Riprova tra poco.";
 }
+
+/** Il lunedì della settimana di `date`, "AAAA-MM-GG" (fuso di Roma). */
+export function mondayOf(date: Date): string {
+  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(date);
+  const dow = utc(iso).getUTCDay() || 7; // lunedì = 1 … domenica = 7
+  return addDays(iso, 1 - dow);
+}
+
+/**
+ * Le settimane del filtro, dalla più lontana nel futuro: le prossime `ahead` e le ultime
+ * `back` (le bozze decise restano 12 mesi, ma si cercano quasi sempre quelle recenti).
+ */
+export function weekOptions(today: Date = new Date(), ahead = 4, back = 12): { value: string; label: string }[] {
+  const monday = mondayOf(today);
+  const out: { value: string; label: string }[] = [];
+  for (let i = ahead; i >= -back; i--) {
+    const value = addDays(monday, i * 7);
+    const when = i === 0 ? " (questa)" : i === 1 ? " (prossima)" : "";
+    out.push({ value, label: `${weekLabel(value)}${when}` });
+  }
+  return out;
+}

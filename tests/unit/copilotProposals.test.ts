@@ -5,6 +5,8 @@ import {
   allIndexes,
   conflictsByIndex,
   groupByShift,
+  mondayOf,
+  weekOptions,
   proposalErrorMessage,
   shiftLabel,
   weekLabel,
@@ -62,5 +64,17 @@ describe("bozze dei turni", () => {
     const rows = [row(0, "new:n1", "emma"), row(1, "new:n2", "emma")];
     const byIndex = conflictsByIndex(rows, [{ rule: "R4", message: "Sede chiusa.", shiftId: "n2", venueMemberId: "emma", index: 1 }], new Set([0, 1]));
     expect([...byIndex]).toEqual([[1, ["Sede chiusa."]]]);
+  });
+
+  it("il filtro delle settimane: dal lunedì, prossime e passate, con «questa» e «prossima»", () => {
+    const today = new Date("2026-12-09T13:00:00Z"); // mercoledì
+    expect(mondayOf(today)).toBe("2026-12-07");
+    expect(mondayOf(new Date("2026-12-13T23:30:00Z"))).toBe("2026-12-14"); // a Roma è già lunedì 14, 00:30
+    const options = weekOptions(today, 1, 1);
+    expect(options).toEqual([
+      { value: "2026-12-14", label: "14 – 20 dicembre 2026 (prossima)" },
+      { value: "2026-12-07", label: "7 – 13 dicembre 2026 (questa)" },
+      { value: "2026-11-30", label: "30 novembre – 6 dicembre 2026" },
+    ]);
   });
 });

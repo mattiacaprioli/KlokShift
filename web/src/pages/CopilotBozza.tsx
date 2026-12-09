@@ -38,13 +38,13 @@ function ProposalLoader({ api, id }: { api: CopilotApi; id: string }) {
   if (query.isPending) return <Spinner label="Apro la bozza…" />;
   if (query.isError) {
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         <PageHeader title="Bozza dei turni" />
         <Placeholder
           title={proposalErrorMessage(query.error)}
           action={<ButtonLink to="/copilot/bozze">Tutte le bozze</ButtonLink>}
         />
-      </>
+      </div>
     );
   }
   // La selezione riparte quando la bozza cambia stato (approvata, scaduta…).
@@ -88,7 +88,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
   const busy = approve.isPending || reject.isPending;
 
   return (
-    <div className="max-w-4xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Bozza dei turni"
         badge={<Pill tone={STATUS_TONE[view.status]}>{STATUS_LABEL[view.status]}</Pill>}
@@ -174,7 +174,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
       {pending ? (
         // Attaccata in fondo mentre si scorre la bozza: la decisione è sempre a portata.
         <div className="sticky bottom-0 z-10 -mx-8 -mb-8 mt-8 border-t border-border-2 bg-bg-0/95 px-8 py-4 backdrop-blur">
-          <div className="flex max-w-4xl flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             {rejecting ? (
               <>
                 <div className="min-w-64 flex-1">

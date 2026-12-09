@@ -133,7 +133,7 @@ Tutte con `Authorization: Bearer <token Supabase>`; 401 senza token, 403 senza C
 | `GET` | `/copilot/conversations` | Le mie conversazioni, dall'ultima usata (max 50) |
 | `GET` | `/copilot/conversations/:id` | Storico |
 | `POST` | `/copilot/conversations/:id/messages` | Messaggio, risposta in `text/event-stream` |
-| `GET` | `/copilot/proposals` | Elenco bozze (`venueId`, `status`) |
+| `GET` | `/copilot/proposals` | Elenco bozze a pagine (`venueId?`, `status` o `decided`, `weekStart?`, `cursor?`, `limit?`) → `{ proposals, nextCursor }` |
 | `GET` | `/copilot/proposals/:id` | Una bozza, con orari, nomi e ruoli di oggi; `index` per ogni assegnazione |
 | `POST` | `/copilot/proposals/:id/approve` | Approva tutto o `{ indexes }` (0-based); 409 `proposal_conflicts` con l'elenco, `proposal_not_pending`, `proposal_expired` |
 | `POST` | `/copilot/proposals/:id/reject` | Rifiuta, `{ note }` facoltativa (max 500) |

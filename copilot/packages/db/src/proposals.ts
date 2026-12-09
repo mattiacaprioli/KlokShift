@@ -33,9 +33,40 @@ export class ProposalError extends Error {
   }
 }
 
+export interface ProposalListOptions {
+  venueId?: string;
+  status?: ProposalStatus | "decided";
+  /** Il lunedì della settimana, "AAAA-MM-GG". */
+  weekStart?: string;
+  /** Dove riprendere: il `nextCursor` della pagina prima. */
+  cursor?: string;
+  limit?: number;
+}
+
+export interface ProposalPage {
+  proposals: ProposalSummary[];
+  /** null se non ce ne sono altre. */
+  nextCursor: string | null;
+}
+
+/** La posizione nell'elenco: data di creazione e id (a parità di data decide l'id). */
+const encodeCursor = (row: { created_at: string; id: string }) => Buffer.from(`${row.created_at}|${row.id}`).toString("base64url");
+
+function decodeCursor(cursor: string): { createdAt: string; id: string } {
+  const [createdAt, id] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!createdAt || !id || !uuid.test(id) || Number.isNaN(Date.parse(createdAt))) {
+    throw new ProposalError("proposal_invalid");
+  }
+  return { createdAt, id };
+}
+
 export interface ProposalStore {
-  /** Le bozze recenti di una sede, dalla più nuova. */
-  list(venueId: string, options?: { status?: ProposalStatus; limit?: number }): Promise<ProposalSummary[]>;
+  /**
+   * Le bozze dalla più nuova, a pagine. Senza sede: tutte quelle che puoi vedere (la RLS
+   * tiene solo le sedi dove prepari i turni). `decided` = tutto tranne «da decidere».
+   */
+  list(options?: ProposalListOptions): Promise<ProposalPage>;
   /** null se non esiste o non la puoi vedere: per chi chiede è lo stesso. */
   get(id: string): Promise<ProposalView | null>;
   /** Tutta (indexes assente) o solo alcune assegnazioni. Tutto o niente: con un conflitto non scrive nulla. */
@@ -182,17 +213,29 @@ export function createProposalStore(supabase: SupabaseClient): ProposalStore {
   }
 
   return {
-    async list(venueId, options = {}) {
+    async list({ venueId, status, weekStart, cursor, limit = 20 } = {}) {
       let query = supabase
         .from("ai_proposals")
         .select(SUMMARY_FIELDS)
-        .eq("venue_id", venueId)
         .order("created_at", { ascending: false })
-        .limit(options.limit ?? 20);
-      if (options.status) query = query.eq("status", options.status);
+        .order("id", { ascending: false })
+        .limit(limit + 1); // una in più: dice se c'è un'altra pagina
+      if (venueId) query = query.eq("venue_id", venueId);
+      if (status === "decided") query = query.neq("status", "pending");
+      else if (status) query = query.eq("status", status);
+      if (weekStart) query = query.eq("week_start", weekStart);
+      if (cursor) {
+        const at = decodeCursor(cursor);
+        query = query.or(`created_at.lt.${at.createdAt},and(created_at.eq.${at.createdAt},id.lt.${at.id})`);
+      }
       const { data, error } = await query.returns<ProposalRow[]>();
       if (error) fail(error);
-      return (data ?? []).map(toSummary);
+      const rows = data ?? [];
+      const page = rows.slice(0, limit);
+      return {
+        proposals: page.map(toSummary),
+        nextCursor: rows.length > limit ? encodeCursor(page.at(-1)!) : null,
+      };
     },
 
     async get(id) {

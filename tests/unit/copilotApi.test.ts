@@ -53,13 +53,13 @@ describe("createCopilotApi", () => {
   });
 
   it("le bozze: elenco filtrato, approvazione parziale, rifiuto con nota", async () => {
-    const { api, calls } = apiAnswering(json(200, { proposals: [], status: "partially_approved", applied: [] }));
-    await api.listProposals("v-1", "pending");
+    const { api, calls } = apiAnswering(json(200, { proposals: [], nextCursor: null, status: "partially_approved", applied: [] }));
+    await api.listProposals({ venueId: "v-1", status: "pending", weekStart: undefined, cursor: "c1" });
     await api.approveProposal("p-1", [0, 2]);
     await api.approveProposal("p-1");
     await api.rejectProposal("p-1", "Troppi avvisi");
     expect(calls.map((c) => [c.init.method ?? "GET", c.url, c.init.body ? JSON.parse(String(c.init.body)) : null])).toEqual([
-      ["GET", "http://localhost:3100/copilot/proposals?venueId=v-1&status=pending", null],
+      ["GET", "http://localhost:3100/copilot/proposals?venueId=v-1&status=pending&cursor=c1", null],
       ["POST", "http://localhost:3100/copilot/proposals/p-1/approve", { indexes: [0, 2] }],
       ["POST", "http://localhost:3100/copilot/proposals/p-1/approve", {}],
       ["POST", "http://localhost:3100/copilot/proposals/p-1/reject", { note: "Troppi avvisi" }],
