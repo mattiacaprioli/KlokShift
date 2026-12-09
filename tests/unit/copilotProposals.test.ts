@@ -14,7 +14,7 @@ const cena = { date: "2026-12-15", startTime: "18:00", endTime: "23:00", title: 
 const pranzo = { date: "2026-12-15", startTime: "11:00", endTime: "15:00", title: "Pranzo" };
 
 function row(index: number, shiftId: string, venueMemberId: string, shift = cena): ProposalAssignment {
-  return { index, shiftId, shift, venueMemberId, person: venueMemberId, roleId: null, role: null, reason: "", warnings: [], applied: null };
+  return { index, shiftId, shift, venueMemberId, person: venueMemberId, roleId: null, role: null, reason: "", warnings: [], applied: null, newShift: false };
 }
 
 describe("bozze dei turni", () => {
@@ -56,5 +56,11 @@ describe("bozze dei turni", () => {
     expect(proposalErrorMessage(new CopilotApiError("proposal_expired"))).toContain("scaduta");
     expect(proposalErrorMessage(new CopilotApiError("proposal_not_pending"))).toContain("già stata decisa");
     expect(proposalErrorMessage(new Error("boh"))).toContain("Riprova");
+  });
+
+  it("con la riga nel conflitto (turni nuovi) non serve confrontare turno e persona", () => {
+    const rows = [row(0, "new:n1", "emma"), row(1, "new:n2", "emma")];
+    const byIndex = conflictsByIndex(rows, [{ rule: "R4", message: "Sede chiusa.", shiftId: "n2", venueMemberId: "emma", index: 1 }], new Set([0, 1]));
+    expect([...byIndex]).toEqual([[1, ["Sede chiusa."]]]);
   });
 });

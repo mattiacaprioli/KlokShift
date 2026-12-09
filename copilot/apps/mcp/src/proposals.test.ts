@@ -8,6 +8,7 @@ const CENTRO = "11111111-1111-4111-8111-111111111111";
 const PORTO = "22222222-2222-4222-8222-222222222222"; // solo «Ore»
 const SALA = "55555555-5555-4555-8555-555555555555";
 const MONDAY = "2026-12-14";
+const PRANZO = "66666666-6666-4666-8666-666666666666";
 
 const context = {
   user_id: "user-anna",
@@ -33,7 +34,12 @@ const snapshot = (shifts = [
   absences: [],
 });
 
-function fake(snap: unknown) {
+const templateRows = [
+  { id: PRANZO, name: "Pranzo", start_time: "11:00:00", end_time: "15:00:00", break_minutes: 0,
+    require_confirmation: false, role_targets: [{ role_id: SALA, count: 1 }, { role_id: "ruolo-archiviato", count: 1 }] },
+];
+
+function fake(snap: unknown, weekShifts: unknown[] = []) {
   const calls: { path: string; body: unknown }[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -42,6 +48,8 @@ function fake(snap: unknown) {
     if (url.pathname === "/rest/v1/rpc/copilot_planning_snapshot") return json(snap);
     if (url.pathname === "/rest/v1/venue_roles") return json([{ id: SALA, name: "Sala" }]);
     if (url.pathname === "/rest/v1/rpc/create_copilot_proposal") return json("prop-1");
+    if (url.pathname === "/rest/v1/shift_templates") return json(templateRows);
+    if (url.pathname === "/rest/v1/shifts") return json(weekShifts);
     return new Response("not found", { status: 404 });
   };
   const supabase = createUserClient({ url: "https://test.supabase.co", publishableKey: "pk", fetch: fetch as typeof globalThis.fetch }, "t");
@@ -53,8 +61,8 @@ function json(body: unknown) {
 }
 
 let client: Client;
-async function connect(snap: unknown = snapshot()) {
-  const f = fake(snap);
+async function connect(snap: unknown = snapshot(), weekShifts: unknown[] = []) {
+  const f = fake(snap, weekShifts);
   const server = buildServer({ userId: "user-anna", token: "t" }, f.supabase);
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "1.0.0" });
@@ -110,5 +118,56 @@ describe("propose_schedule", () => {
     const result = await call({ venueId: CENTRO, weekStart: MONDAY });
     expect(result.structuredContent).toMatchObject({ proposalId: null });
     expect(f.calls.some((c) => c.path.includes("create_copilot_proposal"))).toBe(false);
+  });
+
+  it("dai modelli: crea i turni nei giorni detti e li riempie nella stessa bozza", async () => {
+    const f = await connect(snapshot([]), [{ date: "2026-12-16", start_time: "11:00:00", end_time: "15:00:00", title: "Pranzo" }]);
+    const result = await call({
+      venueId: CENTRO,
+      weekStart: MONDAY,
+      templates: [{ templateId: PRANZO, days: ["lunedì", "mercoledì"] }],
+    });
+    expect(result.isError).toBeFalsy();
+
+    const create = f.calls.find((c) => c.path === "/rest/v1/rpc/create_copilot_proposal");
+    expect(create?.body).toMatchObject({
+      p_payload: {
+        // Mercoledì c'è già un Pranzo uguale: solo lunedì; il ruolo archiviato non passa.
+        newShifts: [{ key: "n1", templateId: PRANZO, date: "2026-12-14", title: "Pranzo", roleTargets: [{ roleId: SALA, count: 1 }] }],
+        assignments: [{ shiftKey: "n1", venueMemberId: "vm-emma", roleId: SALA }],
+        uncovered: [],
+      },
+    });
+    expect(result.structuredContent).toMatchObject({
+      newShifts: 1,
+      covered: 1,
+      skipped: ["Pranzo di mercoledì 16 dicembre: C'è già un turno uguale quel giorno."],
+      assignments: [{ shift: "lun 14/12 11:00–15:00 Pranzo", newShift: true, person: "Emma" }],
+    });
+  });
+
+  it("i giorni sono obbligatori: senza, il modello non può inventarli", async () => {
+    const f = await connect(snapshot([]));
+    const result = await call({ venueId: CENTRO, weekStart: MONDAY, templates: [{ templateId: PRANZO, days: [] }] });
+    expect(result.isError).toBe(true);
+    expect(f.calls.some((c) => c.path.includes("create_copilot_proposal"))).toBe(false);
+  });
+
+  it("un modello di un'altra sede non passa", async () => {
+    await connect(snapshot([]));
+    const result = await call({
+      venueId: CENTRO,
+      weekStart: MONDAY,
+      templates: [{ templateId: "77777777-7777-4777-8777-777777777777", days: ["lunedì"] }],
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("list_shift_templates: nomi, orari e posti per ruolo", async () => {
+    await connect();
+    const result = await client.callTool({ name: "list_shift_templates", arguments: { venueId: CENTRO } });
+    expect(result.structuredContent).toMatchObject({
+      templates: [{ templateId: PRANZO, name: "Pranzo", startTime: "11:00", endTime: "15:00", positions: [{ role: "Sala", count: 1 }] }],
+    });
   });
 });

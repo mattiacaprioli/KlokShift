@@ -27,6 +27,8 @@ export interface ProposalAssignment {
   role: string | null;
   reason: string;
   warnings: ProposalWarning[];
+  /** Il turno nasce con la bozza (da un modello), all'approvazione. */
+  newShift: boolean;
   /** Dopo l'approvazione: true se è entrata nei turni, false se il manager l'ha tolta. null finché la bozza è da decidere. */
   applied: boolean | null;
 }
@@ -38,6 +40,7 @@ export interface ProposalUncovered {
   role: string | null;
   missing: number;
   reason: string;
+  newShift: boolean;
 }
 
 export interface ProposalSummary {
@@ -52,6 +55,8 @@ export interface ProposalSummary {
   covered: number;
   uncoveredPositions: number;
   warnings: number;
+  /** Turni che la bozza crea dai modelli. */
+  newShifts: number;
 }
 
 export interface ProposalView extends ProposalSummary {
@@ -67,6 +72,8 @@ export interface ProposalConflict {
   message: string;
   shiftId: string;
   venueMemberId: string;
+  /** La riga della bozza (0-based). Per un turno nuovo `shiftId` è la sua chiave. */
+  index?: number;
 }
 
 export interface ApproveResult {

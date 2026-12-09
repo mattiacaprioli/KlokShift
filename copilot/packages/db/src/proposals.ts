@@ -60,22 +60,35 @@ function fail(error: { message: string; details?: string | null }): never {
   throw new Error(`Supabase: ${error.message}`);
 }
 
-interface PayloadAssignment {
-  shiftId: string;
+/** Un turno esistente (`shiftId`) o uno che la bozza crea (`shiftKey`, M3b). */
+interface ShiftRef {
+  shiftId?: string;
+  shiftKey?: string;
+}
+
+interface PayloadNewShift {
+  key: string;
+  date: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+}
+
+interface PayloadAssignment extends ShiftRef {
   venueMemberId: string;
   roleId: string | null;
   reason?: string;
   warnings?: ProposalWarning[];
 }
 
-interface PayloadUncovered {
-  shiftId: string;
+interface PayloadUncovered extends ShiftRef {
   roleId: string | null;
   missing: number;
   reason?: string;
 }
 
 interface Payload {
+  newShifts?: PayloadNewShift[];
   assignments: PayloadAssignment[];
   uncovered: PayloadUncovered[];
 }
@@ -95,8 +108,10 @@ interface ProposalRow {
 interface ProposalDetailRow extends ProposalRow {
   conversation_id: string | null;
   decision_note: string | null;
-  /** Le assegnazioni scritte all'approvazione. */
-  applied: { shiftId: string; venueMemberId: string }[] | null;
+  /** Le assegnazioni scritte all'approvazione (`index` dalla M3b). */
+  applied: { index?: number; shiftId: string; venueMemberId: string }[] | null;
+  /** I turni nati all'approvazione: chiave → id. */
+  created_shifts: Record<string, string> | null;
 }
 
 const SUMMARY_FIELDS = "id, venue_id, week_start, version, status, source, created_at, decided_at, payload";
@@ -115,6 +130,7 @@ function toSummary(row: ProposalRow): ProposalSummary {
     covered: assignments.length,
     uncoveredPositions: (row.payload.uncovered ?? []).reduce((n, u) => n + u.missing, 0),
     warnings: assignments.reduce((n, a) => n + (a.warnings?.length ?? 0), 0),
+    newShifts: row.payload.newShifts?.length ?? 0,
   };
 }
 
@@ -123,8 +139,11 @@ const hhmm = (time: string) => time.slice(0, 5);
 
 export function createProposalStore(supabase: SupabaseClient): ProposalStore {
   /** Orari, nomi e ruoli di oggi, non di quando è nata la bozza: si decide sui dati veri. */
-  async function labels(venueId: string, payload: Payload) {
-    const shiftIds = [...new Set([...payload.assignments, ...payload.uncovered].map((a) => a.shiftId))];
+  async function labels(venueId: string, payload: Payload, created: Record<string, string>) {
+    // Un turno nuovo già nato si legge dal database (può essere stato cambiato); prima, dalla bozza.
+    const idOf = (r: ShiftRef) => r.shiftId ?? (r.shiftKey ? created[r.shiftKey] : undefined);
+    const refs = [...payload.assignments, ...payload.uncovered];
+    const shiftIds = [...new Set(refs.map(idOf).filter((id): id is string => !!id))];
     const memberIds = [...new Set(payload.assignments.map((a) => a.venueMemberId))];
     const [shifts, members, roles] = await Promise.all([
       shiftIds.length
@@ -147,8 +166,16 @@ export function createProposalStore(supabase: SupabaseClient): ProposalStore {
     );
     const nameById = new Map(((members.data ?? []) as unknown as MemberRow[]).map((m) => [m.id, m.member?.display_name ?? null]));
     const roleById = new Map(((roles.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+    const fromPayload = new Map(
+      (payload.newShifts ?? []).map((n) => [n.key, { date: n.date, startTime: n.startTime, endTime: n.endTime, title: n.title }]),
+    );
     return {
-      shift: (id: string) => shiftById.get(id) ?? null,
+      /** Id del turno se esiste, altrimenti «new:chiave»: basta a raggruppare le righe. */
+      shiftIdOf: (r: ShiftRef) => idOf(r) ?? `new:${r.shiftKey}`,
+      shift: (r: ShiftRef) => {
+        const id = idOf(r);
+        return (id ? shiftById.get(id) : undefined) ?? (r.shiftKey ? fromPayload.get(r.shiftKey) : undefined) ?? null;
+      },
       person: (id: string) => nameById.get(id) ?? null,
       role: (id: string | null) => (id ? (roleById.get(id) ?? null) : null),
     };
@@ -171,34 +198,42 @@ export function createProposalStore(supabase: SupabaseClient): ProposalStore {
     async get(id) {
       const { data, error } = await supabase
         .from("ai_proposals")
-        .select(`${SUMMARY_FIELDS}, conversation_id, decision_note, applied`)
+        .select(`${SUMMARY_FIELDS}, conversation_id, decision_note, applied, created_shifts`)
         .eq("id", id)
         .maybeSingle<ProposalDetailRow>();
       if (error) fail(error);
       if (!data) return null;
 
-      const l = await labels(data.venue_id, data.payload);
+      const created = data.created_shifts ?? {};
+      const l = await labels(data.venue_id, data.payload, created);
       const decided = data.status === "approved" || data.status === "partially_approved";
-      const written = new Set((data.applied ?? []).map((a) => `${a.shiftId}|${a.venueMemberId}`));
+      // Dalla M3b ogni scrittura dice la sua riga; prima si riconosceva da turno e persona.
+      const applied = data.applied ?? [];
+      const byIndex = new Set(applied.flatMap((a) => (a.index === undefined ? [] : [a.index])));
+      const byPair = new Set(applied.map((a) => `${a.shiftId}|${a.venueMemberId}`));
+      const wasApplied = (a: PayloadAssignment, index: number) =>
+        byIndex.has(index) || (!!a.shiftId && byPair.has(`${a.shiftId}|${a.venueMemberId}`));
       return {
         ...toSummary(data),
         conversationId: data.conversation_id,
         decisionNote: data.decision_note,
         assignments: data.payload.assignments.map((a, index) => ({
           index,
-          shiftId: a.shiftId,
-          shift: l.shift(a.shiftId),
+          shiftId: l.shiftIdOf(a),
+          shift: l.shift(a),
+          newShift: !!a.shiftKey,
           venueMemberId: a.venueMemberId,
           person: l.person(a.venueMemberId),
           roleId: a.roleId,
           role: l.role(a.roleId),
           reason: a.reason ?? "",
           warnings: a.warnings ?? [],
-          applied: decided ? written.has(`${a.shiftId}|${a.venueMemberId}`) : null,
+          applied: decided ? wasApplied(a, index) : null,
         })),
         uncovered: data.payload.uncovered.map((u) => ({
-          shiftId: u.shiftId,
-          shift: l.shift(u.shiftId),
+          shiftId: l.shiftIdOf(u),
+          shift: l.shift(u),
+          newShift: !!u.shiftKey,
           roleId: u.roleId,
           role: l.role(u.roleId),
           missing: u.missing,

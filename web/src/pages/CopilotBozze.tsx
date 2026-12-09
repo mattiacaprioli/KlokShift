@@ -79,6 +79,7 @@ function ProposalList({ api }: { api: CopilotApi }) {
                   <span className="block text-xs text-t3">
                     {[
                       venues.length > 1 ? venueName.get(p.venueId) : null,
+                      p.newShifts > 0 ? `${p.newShifts} turni nuovi` : null,
                       `${p.covered} coperti`,
                       p.uncoveredPositions > 0 ? `${p.uncoveredPositions} scoperti` : null,
                       p.warnings > 0 ? `${p.warnings} avvisi` : null,

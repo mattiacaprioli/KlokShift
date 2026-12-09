@@ -22,6 +22,7 @@ const TOOL_LABELS: Record<string, string> = {
   klokshift_list_absences: "Controllo le assenze",
   klokshift_get_worked_hours: "Calcolo le ore",
   klokshift_propose_schedule: "Preparo la bozza dei turni",
+  klokshift_list_shift_templates: "Leggo i modelli di turno",
 };
 
 const PROPOSE_TOOL = "klokshift_propose_schedule";

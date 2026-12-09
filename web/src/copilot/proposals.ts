@@ -52,6 +52,8 @@ export const STATUS_TONE: Record<ProposalStatus, "gold" | "success" | "neutral" 
 export type ShiftGroup = {
   shiftId: string;
   shift: ProposalShift | null;
+  /** Il turno nasce con la bozza, da un modello. */
+  newShift: boolean;
   assignments: ProposalAssignment[];
 };
 
@@ -59,7 +61,7 @@ export type ShiftGroup = {
 export function groupByShift(assignments: ProposalAssignment[]): ShiftGroup[] {
   const groups = new Map<string, ShiftGroup>();
   for (const a of assignments) {
-    const group = groups.get(a.shiftId) ?? { shiftId: a.shiftId, shift: a.shift, assignments: [] };
+    const group = groups.get(a.shiftId) ?? { shiftId: a.shiftId, shift: a.shift, newShift: a.newShift, assignments: [] };
     group.assignments.push(a);
     groups.set(a.shiftId, group);
   }
@@ -79,9 +81,11 @@ export function conflictsByIndex(
 ): Map<number, string[]> {
   const out = new Map<number, string[]>();
   for (const c of conflicts) {
-    const row = assignments.find(
-      (a) => selected.has(a.index) && a.shiftId === c.shiftId && a.venueMemberId === c.venueMemberId,
-    );
+    // Dalla M3b il server dice la riga; prima, turno e persona.
+    const row =
+      c.index !== undefined
+        ? assignments.find((a) => a.index === c.index)
+        : assignments.find((a) => selected.has(a.index) && a.shiftId === c.shiftId && a.venueMemberId === c.venueMemberId);
     if (!row) continue;
     out.set(row.index, [...(out.get(row.index) ?? []), c.message]);
   }

@@ -12,3 +12,14 @@ export type {
 export { blockingOnly, validateAssignment, validateProposal } from "./validate.js";
 export { planWeek } from "./plan.js";
 export type { Plan, PlanOptions, PlannedAssignment, UncoveredSlot } from "./plan.js";
+export { expandTemplates, UnknownTemplateError } from "./templates.js";
+export type {
+  ExistingShift,
+  ExpandedTemplates,
+  ExpandInput,
+  NewShift,
+  ShiftTemplate,
+  SkippedDay,
+  TemplateDays,
+  Weekday,
+} from "./templates.js";

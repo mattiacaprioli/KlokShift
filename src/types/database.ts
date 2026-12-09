@@ -157,6 +157,7 @@ export type Database = {
           conversation_id: string | null
           created_at: string
           created_by: string | null
+          created_shifts: Json | null
           decided_at: string | null
           decided_by: string | null
           decision_note: string | null
@@ -173,6 +174,7 @@ export type Database = {
           conversation_id?: string | null
           created_at?: string
           created_by?: string | null
+          created_shifts?: Json | null
           decided_at?: string | null
           decided_by?: string | null
           decision_note?: string | null
@@ -189,6 +191,7 @@ export type Database = {
           conversation_id?: string | null
           created_at?: string
           created_by?: string | null
+          created_shifts?: Json | null
           decided_at?: string | null
           decided_by?: string | null
           decision_note?: string | null

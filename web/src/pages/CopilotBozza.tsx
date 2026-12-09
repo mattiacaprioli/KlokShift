@@ -99,6 +99,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
       />
 
       <p className="mb-6 text-sm text-t2">
+        {view.newShifts > 0 ? `${view.newShifts === 1 ? "1 turno nuovo" : `${view.newShifts} turni nuovi`} dai modelli · ` : ""}
         {view.covered === 1 ? "1 posto coperto" : `${view.covered} posti coperti`}
         {view.uncoveredPositions > 0 ? ` · ${view.uncoveredPositions} ancora scoperti` : ""}
         {view.warnings > 0 ? ` · ${view.warnings === 1 ? "1 avviso" : `${view.warnings} avvisi`} da guardare` : ""}
@@ -109,6 +110,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
           Il Copilot ha proposto chi mettere nei turni in bozza. Togli le righe che non ti convincono e approva: le
           regole della sede si ricontrollano adesso, sui dati di questo momento. I turni restano in bozza finché non li
           pubblichi.
+          {view.newShifts > 0 ? " Approvando nascono anche i turni nuovi, tutti, anche quelli senza persone." : ""}
         </p>
       ) : (
         <DecisionNotice view={view} />
@@ -128,7 +130,10 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
       <div className="flex flex-col gap-4">
         {groupByShift(view.assignments).map((group) => (
           <Card key={group.shiftId} className="p-0">
-            <h2 className="border-b border-border-2 px-5 py-3 text-sm font-semibold text-t1">{shiftLabel(group.shift)}</h2>
+            <h2 className="flex flex-wrap items-center gap-2 border-b border-border-2 px-5 py-3 text-sm font-semibold text-t1">
+              {shiftLabel(group.shift)}
+              {group.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
+            </h2>
             <ul className="divide-y divide-border-2">
               {group.assignments.map((a) => (
                 <AssignmentRow
@@ -152,9 +157,12 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
           <ul className="flex flex-col gap-2">
             {view.uncovered.map((u, i) => (
               <li key={i} className="rounded-xl border border-dashed border-border-2 px-4 py-3 text-sm">
-                <p className="text-t1">
-                  {shiftLabel(u.shift)}
-                  {u.role ? ` · ${u.role}` : ""} · {u.missing === 1 ? "manca 1 persona" : `mancano ${u.missing} persone`}
+                <p className="flex flex-wrap items-center gap-2 text-t1">
+                  <span>
+                    {shiftLabel(u.shift)}
+                    {u.role ? ` · ${u.role}` : ""} · {u.missing === 1 ? "manca 1 persona" : `mancano ${u.missing} persone`}
+                  </span>
+                  {u.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
                 </p>
                 {u.reason ? <p className="mt-1 text-xs text-t3">{u.reason}</p> : null}
               </li>

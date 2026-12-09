@@ -86,6 +86,7 @@ describe("createProposalStore", () => {
       index: 0,
       shiftId: "s-1",
       shift: { date: "2026-12-15", startTime: "18:00", endTime: "23:00", title: "Cena" },
+      newShift: false,
       venueMemberId: "vm-emma",
       person: "Emma Rossi",
       roleId: "r-sala",
@@ -163,5 +164,47 @@ describe("createProposalStore", () => {
     await store.reject("p-1", "Troppi avvisi");
     expect(calls[0]?.body).toEqual({ p_proposal: "p-1" });
     expect(calls[1]?.body).toEqual({ p_proposal: "p-1", p_note: "Troppi avvisi" });
+  });
+
+  it("i turni nuovi: orari dalla bozza finché non nascono, poi dal database", async () => {
+    const withNew = {
+      ...ROW,
+      payload: {
+        newShifts: [{ key: "n1", date: "2026-12-14", title: "Pranzo", startTime: "11:00", endTime: "15:00" }],
+        assignments: [{ shiftKey: "n1", venueMemberId: "vm-emma", roleId: null, reason: "", warnings: [] }],
+        uncovered: [{ shiftKey: "n1", roleId: "r-sala", missing: 1, reason: "" }],
+      },
+    };
+    const pending = storeWith({
+      ai_proposals: { body: withNew },
+      venue_members: { body: [{ id: "vm-emma", member: { display_name: "Emma Rossi" } }] },
+      venue_roles: { body: [] },
+    });
+    const view = await pending.store.get("p-1");
+    expect(view).toMatchObject({ newShifts: 1 });
+    expect(view?.assignments[0]).toMatchObject({
+      shiftId: "new:n1",
+      newShift: true,
+      shift: { date: "2026-12-14", startTime: "11:00", title: "Pranzo" },
+      applied: null,
+    });
+    expect(view?.uncovered[0]).toMatchObject({ shiftId: "new:n1", newShift: true });
+    expect(pending.calls.some((c) => c.url.includes("/shifts"))).toBe(false);
+
+    const approved = storeWith({
+      ai_proposals: {
+        body: {
+          ...withNew,
+          status: "approved",
+          created_shifts: { n1: "s-nato" },
+          applied: [{ index: 0, shiftId: "s-nato", venueMemberId: "vm-emma", assignmentId: "a-1" }],
+        },
+      },
+      shifts: { body: [{ id: "s-nato", date: "2026-12-14", start_time: "11:30:00", end_time: "15:00:00", title: "Pranzo" }] },
+      venue_members: { body: [] },
+      venue_roles: { body: [] },
+    });
+    const after = await approved.store.get("p-1");
+    expect(after?.assignments[0]).toMatchObject({ shiftId: "s-nato", applied: true, shift: { startTime: "11:30" } });
   });
 });
