@@ -5,7 +5,7 @@ import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain"
 import { createCopilotAgent, jsonToolCallLogger, type ToolCallLogger } from "./agent.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
-import { humanizeDates } from "./format.js";
+import { polishAnswer } from "./format.js";
 
 // Trasforma una risposta dell'agente nella sequenza di eventi SSE che legge la dashboard
 // (packages/contracts): meta → tool_start/tool_end → token… → done, oppure error → done.
@@ -43,6 +43,14 @@ export function proposalEventOf(content: unknown): SseEvent | null {
     return null;
   }
 }
+
+/**
+ * Il messaggio che il limite dei tool inietta (langchain, toolCallLimit). Solo questo vuol dire
+ * «troppe ricerche»: uno strumento che rifiuta (giorni inventati, permesso mancante) è un
+ * errore normale, a cui il modello risponde.
+ */
+const isToolLimitMessage = (m: unknown) =>
+  ToolMessage.isInstance(m) && m.status === "error" && String(m.content).startsWith("Tool call limit exceeded");
 
 export const ERRORS = {
   mcp_unavailable: "Non riesco a leggere i dati di KlokShift in questo momento. Riprova tra poco.",
@@ -117,7 +125,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
       return;
     }
-    yield { type: "token", text: humanizeDates(text, deps.now?.() ?? new Date()) };
+    yield { type: "token", text: polishAnswer(text, deps.now?.() ?? new Date()) };
   }
   const log = deps.logToolCall ?? jsonToolCallLogger;
 
@@ -127,6 +135,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       tools: session.tools,
       systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date(), { venueId: input.venueId }),
       logToolCall: (entry) => log({ ...entry, conversationId: input.conversationId }),
+      userTexts: [...input.history.filter((m) => m.role === "user").map((m) => m.content), input.text],
     });
     const stream = await agent.stream(
       {
@@ -176,7 +185,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
               if (proposal) yield proposal;
             }
           }
-        } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some((m) => ToolMessage.isInstance(m) && m.status === "error")) {
+        } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some(isToolLimitMessage)) {
           // Il limite dei tool è scattato (8 chiamate): lo diciamo in modo comprensibile.
           yield { type: "error", code: "too_many_steps", message: ERRORS.too_many_steps };
         }

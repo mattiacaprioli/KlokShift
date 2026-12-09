@@ -6,15 +6,16 @@ export type Inline = { text: string; bold: boolean };
 export type Line = Inline[];
 export type Block =
   | { type: "paragraph"; lines: Line[] }
-  | { type: "list"; ordered: boolean; items: Line[] };
+  | { type: "list"; ordered: boolean; items: Line[]; start?: number };
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
-const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
 const HEADING = /^\s*#{1,6}\s+(.*)$/;
 
 /** "**Posti coperti**: 5" → grassetto solo dove l'asterisco si chiude. */
 export function parseInline(text: string): Line {
-  const parts = text.split("**");
+  // Il `codice` del markdown qui è solo testo: i backtick non servono al manager.
+  const parts = text.replaceAll("`", "").split("**");
   // Un numero pari di pezzi vuol dire un ** senza chiusura: l'ultimo resta testo.
   const closed = parts.length % 2 === 1 ? parts.length : parts.length - 1;
   const out: Line = [];
@@ -42,9 +43,10 @@ export function parseRichText(text: string): Block[] {
     const numbered = bullet ? null : NUMBERED.exec(line);
     if (bullet || numbered) {
       const ordered = !!numbered;
-      const item = parseInline((bullet ?? numbered)![1]!);
+      const item = parseInline(bullet ? bullet[1]! : numbered![2]!);
       if (last?.type === "list" && last.ordered === ordered) last.items.push(item);
-      else blocks.push({ type: "list", ordered, items: [item] });
+      // Un elenco numerato interrotto (es. da sotto-punti) riparte dal suo numero, non da 1.
+      else blocks.push({ type: "list", ordered, items: [item], ...(numbered ? { start: Number(numbered[1]) } : {}) });
       continue;
     }
     const heading = HEADING.exec(line);

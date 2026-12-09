@@ -20,20 +20,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Solo l'ultimo commit di main deploya. Quando più push si mettono in coda, una
+      # corsa vecchia trova sul database migrazioni più nuove del suo commit (le ha già
+      # applicate chi è arrivato dopo) e `db push` si ferma con un errore: un rosso finto.
+      # La corsa più nuova applica tutto quello che serve.
+      - name: È ancora l'ultimo commit di main?
+        id: latest
+        run: |
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Su main c'è già un commit più nuovo ($latest): le migrazioni le applica la sua corsa."
+          fi
+
       # Fissata allo SHA di `v2` (un branch che si sposta, oggi = v2.1.2): gira
       # nel job che scrive sul DB di produzione.
-      - uses: supabase/setup-cli@afb1b15109756ea5cf9d8985a359d9095235ca2b # v2.1.2
+      - if: steps.latest.outputs.deploy == 'true'
+        uses: supabase/setup-cli@afb1b15109756ea5cf9d8985a359d9095235ca2b # v2.1.2
         with:
           # Stessa versione dichiarata nel package del progetto: niente latest.
           version: 2.108.0
 
       - name: Link project
+        if: steps.latest.outputs.deploy == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase link --project-ref rmlobxjlqlpixkvrzmfg
 
       - name: Push migrations
+        if: steps.latest.outputs.deploy == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}

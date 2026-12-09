@@ -55,7 +55,7 @@ function RichText({ text }: { text: string }) {
     <div className="flex flex-col gap-2 leading-relaxed">
       {parseRichText(text).map((block, i) =>
         block.type === "list" ? (
-          <ListBlock key={i} ordered={block.ordered} items={block.items} />
+          <ListBlock key={i} ordered={block.ordered} items={block.items} start={block.start} />
         ) : (
           <p key={i}>
             {block.lines.map((line, j) => (
@@ -71,10 +71,10 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-function ListBlock({ ordered, items }: { ordered: boolean; items: Line[] }) {
+function ListBlock({ ordered, items, start }: { ordered: boolean; items: Line[]; start?: number }) {
   const List = ordered ? "ol" : "ul";
   return (
-    <List className={cn("flex flex-col gap-1 pl-5", ordered ? "list-decimal" : "list-disc")}>
+    <List start={start} className={cn("flex flex-col gap-1 pl-5", ordered ? "list-decimal" : "list-disc")}>
       {items.map((item, j) => (
         <li key={j}>
           <InlineText line={item} />

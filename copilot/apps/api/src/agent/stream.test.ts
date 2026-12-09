@@ -70,6 +70,25 @@ describe("streamCopilotReply", () => {
     expect(state.closed).toBe(1);
   });
 
+  it("uno strumento che rifiuta non è «troppe ricerche»: il modello risponde e basta", async () => {
+    const propose = tool(async () => JSON.stringify({ proposalId: "p-1" }), {
+      name: "klokshift_propose_schedule",
+      description: "Bozza",
+      schema: z.object({ templates: z.array(z.object({ templateId: z.string(), days: z.array(z.string()) })) }),
+    });
+    const openTools = async () => ({ tools: [listVenues, propose], close: async () => {} });
+    // Giorni mai scritti dal manager: il guard rifiuta, poi il modello risponde.
+    const model = new FakeToolCallingModel({
+      toolCalls: [[{ name: "klokshift_propose_schedule", args: { templates: [{ templateId: "t", days: ["lunedì"] }] }, id: "c1" }], []],
+    });
+
+    const events = await collect(streamCopilotReply({ ...input, text: "Prepara la settimana dai modelli" }, { model, openTools }));
+
+    expect(events).toContainEqual({ type: "tool_end", tool: "klokshift_propose_schedule", ok: false });
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.at(-1)).toEqual({ type: "done" });
+  });
+
   it("una risposta sui dati senza nessuno strumento non passa: al suo posto un errore", async () => {
     const { state, openTools } = fakeTools();
     // Il modello finto risponde subito, senza tool: ripete prompt e domanda (che parlano di turni).

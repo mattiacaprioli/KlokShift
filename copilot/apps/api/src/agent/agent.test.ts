@@ -52,6 +52,64 @@ describe("createCopilotAgent", () => {
   });
 });
 
+describe("bozza dai modelli: i giorni li decide il manager", () => {
+  const proposed: unknown[] = [];
+  const propose = tool(
+    async (args) => {
+      proposed.push(args);
+      return JSON.stringify({ proposalId: "p-1" });
+    },
+    {
+      name: "klokshift_propose_schedule",
+      description: "Bozza",
+      schema: z.object({ weekStart: z.string(), templates: z.array(z.object({ templateId: z.string(), days: z.array(z.string()) })).optional() }),
+    },
+  );
+  const callPropose = (id: string, days: string[]) => [
+    { name: "klokshift_propose_schedule", args: { weekStart: "2026-12-14", templates: [{ templateId: "t-1", days }] }, id },
+  ];
+  const toolMessages = (messages: unknown[]) => messages.filter((m) => ToolMessage.isInstance(m)) as ToolMessage[];
+
+  it("giorni inventati: lo strumento non parte e il modello deve chiedere", async () => {
+    proposed.length = 0;
+    const model = new FakeToolCallingModel({ toolCalls: [callPropose("c1", ["lunedì", "martedì"]), []] });
+    const agent = createCopilotAgent({ model, tools: [propose], systemPrompt: "s", userTexts: ["Prepara la settimana dai modelli"] });
+
+    const result = await agent.invoke({ messages: [{ role: "user", content: "Prepara la settimana dai modelli" }] });
+
+    expect(proposed).toEqual([]);
+    const [refusal] = toolMessages(result.messages);
+    expect(refusal?.status).toBe("error");
+    expect(String(refusal?.content)).toContain("chiedi al manager");
+  });
+
+  it("giorni scritti dal manager, anche nel messaggio prima: si procede", async () => {
+    proposed.length = 0;
+    const model = new FakeToolCallingModel({ toolCalls: [callPropose("c1", ["lunedì", "martedì", "sabato"]), []] });
+    const agent = createCopilotAgent({
+      model,
+      tools: [propose],
+      systemPrompt: "s",
+      userTexts: ["Prepara la settimana dai modelli", "Mattina da lunedì a martedì, Responsabile sabato"],
+    });
+
+    await agent.invoke({ messages: [{ role: "user", content: "Mattina da lunedì a martedì, Responsabile sabato" }] });
+
+    expect(proposed).toHaveLength(1);
+  });
+
+  it("una sola bozza per messaggio", async () => {
+    proposed.length = 0;
+    const model = new FakeToolCallingModel({ toolCalls: [callPropose("c1", ["lunedì"]), callPropose("c2", ["lunedì"]), []] });
+    const agent = createCopilotAgent({ model, tools: [propose], systemPrompt: "s", userTexts: ["Mattina lunedì"] });
+
+    const result = await agent.invoke({ messages: [{ role: "user", content: "Mattina lunedì" }] });
+
+    expect(proposed).toHaveLength(1);
+    expect(toolMessages(result.messages).at(-1)?.status).toBe("error");
+  });
+});
+
 describe("toolResultToText", () => {
   it("un risultato a blocchi arriva al modello come testo", async () => {
     let seen: unknown;

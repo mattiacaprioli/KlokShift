@@ -88,6 +88,13 @@ describe("segreti e ordine dei rilasci (C11)", () => {
     expect(database.match(/secrets\.SUPABASE_/g)).toHaveLength(4);
   });
 
+  it("applica le migrazioni solo dall'ultimo commit di main (niente rossi finti in coda)", () => {
+    expect(step(database, "È ancora l'ultimo commit di main?")).toContain("git ls-remote origin refs/heads/main");
+    for (const name of ["Link project", "Push migrations"]) {
+      expect(step(database, name)).toContain("if: steps.latest.outputs.deploy == 'true'");
+    }
+  });
+
   it("fissa a uno SHA l'azione esterna del rilascio del DB", () => {
     expect(database).toMatch(/uses: supabase\/setup-cli@[0-9a-f]{40} /);
   });

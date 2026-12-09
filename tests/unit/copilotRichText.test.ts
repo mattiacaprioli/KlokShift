@@ -22,7 +22,7 @@ describe("testo del Copilot", () => {
     const blocks = parseRichText("### Riepilogo\n1. Emma\n2) Luca");
     expect(blocks).toEqual([
       { type: "paragraph", lines: [[{ text: "Riepilogo", bold: true }]] },
-      { type: "list", ordered: true, items: [[{ text: "Emma", bold: false }], [{ text: "Luca", bold: false }]] },
+      { type: "list", ordered: true, start: 1, items: [[{ text: "Emma", bold: false }], [{ text: "Luca", bold: false }]] },
     ]);
   });
 
@@ -30,5 +30,11 @@ describe("testo del Copilot", () => {
     expect(parseRichText("Emma\nLuca")).toEqual([
       { type: "paragraph", lines: [[{ text: "Emma", bold: false }], [{ text: "Luca", bold: false }]] },
     ]);
+  });
+
+  it("un elenco numerato interrotto riparte dal suo numero; i backtick spariscono", () => {
+    const blocks = parseRichText("1. **lun 14/12**\n- Ruolo: Sala\n2. **mar 15/12**\nID: `abc`");
+    expect(blocks.map((b) => (b.type === "list" ? b.start : undefined))).toEqual([1, undefined, 2, undefined]);
+    expect(parseInline("ID: `abc`")).toEqual([{ text: "ID: abc", bold: false }]);
   });
 });

@@ -1,6 +1,7 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
+import { daysMentioned, weekdayOf, type Weekday } from "./days.js";
 
 // L'agente del Copilot: LangChain gestisce il ciclo modello → tool → modello,
 // i middleware mettono i limiti (come nel passo 9 di mini-original-ai).
@@ -71,14 +72,74 @@ export function toolCallLogger(log: ToolCallLogger) {
   });
 }
 
+const PROPOSE_TOOL = "klokshift_propose_schedule";
+
+function refuse(request: { toolCall: { id?: string; name: string } }, content: string) {
+  return new ToolMessage({ content, tool_call_id: request.toolCall.id ?? "", name: request.toolCall.name, status: "error" });
+}
+
+/**
+ * I giorni dei modelli li decide il manager (M3b). Un modello piccolo, davanti a «prepara
+ * la settimana dai modelli», sceglie da solo lunedì–venerdì: qui ogni giorno passato a
+ * propose_schedule deve comparire nei messaggi del manager, se no lo strumento non parte
+ * e il modello riceve l'istruzione di chiedere.
+ */
+export function templateDaysGuard(userTexts: readonly string[]) {
+  const said = new Set<Weekday>();
+  for (const text of userTexts) daysMentioned(text).forEach((d) => said.add(d));
+
+  return createMiddleware({
+    name: "TemplateDaysGuard",
+    wrapToolCall: async (request, handler) => {
+      if (request.toolCall.name !== PROPOSE_TOOL) return handler(request);
+      const templates = (request.toolCall.args as { templates?: { days?: unknown }[] }).templates ?? [];
+      const days = templates.flatMap((t) => (Array.isArray(t.days) ? t.days : []));
+      const invented = days.filter((d) => {
+        const day = typeof d === "string" ? weekdayOf(d) : undefined;
+        return !day || !said.has(day);
+      });
+      if (invented.length === 0) return handler(request);
+      return refuse(
+        request,
+        `Il manager non ha indicato questi giorni: ${[...new Set(invented.map(String))].join(", ")}. ` +
+          "Non scegliere tu i giorni e non chiamare altri strumenti: chiedi al manager in quali giorni usare " +
+          "ciascun modello (elencali con nome e orari) e aspetta la sua risposta.",
+      );
+    },
+  });
+}
+
+/** Una bozza per messaggio: dopo la prima, altre chiamate creerebbero solo versioni nuove della stessa. */
+export function oneProposalPerTurn() {
+  let done = false;
+  return createMiddleware({
+    name: "OneProposalPerTurn",
+    wrapToolCall: async (request, handler) => {
+      if (request.toolCall.name !== PROPOSE_TOOL) return handler(request);
+      if (done) return refuse(request, "La bozza di questo messaggio è già pronta: rispondi al manager senza chiamare altri strumenti.");
+      const result = await handler(request);
+      if (!(ToolMessage.isInstance(result) && result.status === "error")) done = true;
+      return result;
+    },
+  });
+}
+
 export interface CopilotAgentOptions {
   model: BaseChatModel;
   tools: StructuredToolInterface[];
   systemPrompt: string;
   logToolCall?: ToolCallLogger;
+  /** Cosa ha scritto il manager in questa conversazione (storico e messaggio attuale): per i giorni dei modelli. */
+  userTexts?: readonly string[];
 }
 
-export function createCopilotAgent({ model, tools, systemPrompt, logToolCall = jsonToolCallLogger }: CopilotAgentOptions) {
+export function createCopilotAgent({
+  model,
+  tools,
+  systemPrompt,
+  logToolCall = jsonToolCallLogger,
+  userTexts = [],
+}: CopilotAgentOptions) {
   return createAgent({
     model,
     tools,
@@ -86,6 +147,8 @@ export function createCopilotAgent({ model, tools, systemPrompt, logToolCall = j
     middleware: [
       toolCallLogger(logToolCall),
       toolResultToText,
+      templateDaysGuard(userTexts),
+      oneProposalPerTurn(),
       // Oltre 8 chiamate ai tool in un messaggio l'agente si ferma: niente cicli infiniti.
       // Caso limite: se la nona chiamata arriva insieme a chiamate a tool diversi, il
       // middleware lancia un errore invece di fermarsi; l'endpoint (passo 4) lo trasforma

@@ -20,3 +20,27 @@ export function humanizeDates(text: string, now: Date = new Date()): string {
     return y === currentYear ? label : `${label} ${y}`;
   });
 }
+
+const UUID = /`?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`?/gi;
+
+/**
+ * Niente id nella risposta: al manager non servono e non li deve vedere (il prompt lo
+ * chiede, un modello piccolo a volte li copia dallo strumento). Una riga che resta solo
+ * un'etichetta («ID della proposta:») sparisce del tutto.
+ */
+export function stripIds(text: string): string {
+  return text
+    .split("\n")
+    .flatMap((line) => {
+      if (!UUID.test(line)) return [line];
+      UUID.lastIndex = 0;
+      const cleaned = line.replace(UUID, "").replace(/\s+([,.;)])/g, "$1").trimEnd();
+      return /^[\s>*-]*[^:]*:\s*$/.test(cleaned) ? [] : [cleaned];
+    })
+    .join("\n");
+}
+
+/** Tutti i ritocchi, nell'ordine: prima gli id, poi le date. */
+export function polishAnswer(text: string, now: Date = new Date()): string {
+  return humanizeDates(stripIds(text), now);
+}
