@@ -5,6 +5,7 @@ import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain"
 import { createCopilotAgent, jsonToolCallLogger, type ToolCallLogger } from "./agent.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
+import { humanizeDates } from "./format.js";
 
 // Trasforma una risposta dell'agente nella sequenza di eventi SSE che legge la dashboard
 // (packages/contracts): meta → tool_start/tool_end → token… → done, oppure error → done.
@@ -115,7 +116,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
       return;
     }
-    yield { type: "token", text };
+    yield { type: "token", text: humanizeDates(text, deps.now?.() ?? new Date()) };
   }
   const log = deps.logToolCall ?? jsonToolCallLogger;
 

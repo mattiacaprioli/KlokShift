@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import { ButtonLink } from "../ui/primitives";
 import type { ChatMessage } from "./chatState";
+import { parseRichText, type Line } from "./richText";
 
 // Un messaggio della chat del Copilot: lo usano la pagina e la finestra flottante.
 
@@ -15,7 +16,13 @@ export function ChatMessageRow({ message, activity }: { message: ChatMessage; ac
           mine ? "bg-gold/12 text-t1" : "border border-border-2 bg-bg-card text-t1",
         )}
       >
-        {message.content ? <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p> : null}
+        {message.content ? (
+          mine ? (
+            <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+          ) : (
+            <RichText text={message.content} />
+          )
+        ) : null}
         {message.status === "streaming" ? (
           // Una riga sola che cambia: lo screen reader la legge senza rileggere tutto.
           <p aria-live="polite" className={cn("text-xs text-t3", message.content && "mt-2")}>
@@ -39,5 +46,56 @@ export function ChatMessageRow({ message, activity }: { message: ChatMessage; ac
         ) : null}
       </div>
     </li>
+  );
+}
+
+/** La risposta del Copilot con paragrafi, elenchi e grassetto: costruita in React, mai come HTML. */
+function RichText({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col gap-2 leading-relaxed">
+      {parseRichText(text).map((block, i) =>
+        block.type === "list" ? (
+          <ListBlock key={i} ordered={block.ordered} items={block.items} />
+        ) : (
+          <p key={i}>
+            {block.lines.map((line, j) => (
+              <span key={j}>
+                {j > 0 ? <br /> : null}
+                <InlineText line={line} />
+              </span>
+            ))}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
+
+function ListBlock({ ordered, items }: { ordered: boolean; items: Line[] }) {
+  const List = ordered ? "ol" : "ul";
+  return (
+    <List className={cn("flex flex-col gap-1 pl-5", ordered ? "list-decimal" : "list-disc")}>
+      {items.map((item, j) => (
+        <li key={j}>
+          <InlineText line={item} />
+        </li>
+      ))}
+    </List>
+  );
+}
+
+function InlineText({ line }: { line: Line }) {
+  return (
+    <>
+      {line.map((part, i) =>
+        part.bold ? (
+          <strong key={i} className="font-semibold">
+            {part.text}
+          </strong>
+        ) : (
+          <span key={i}>{part.text}</span>
+        ),
+      )}
+    </>
   );
 }

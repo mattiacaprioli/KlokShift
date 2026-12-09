@@ -14,7 +14,7 @@ const cena = { date: "2026-12-15", startTime: "18:00", endTime: "23:00", title: 
 const pranzo = { date: "2026-12-15", startTime: "11:00", endTime: "15:00", title: "Pranzo" };
 
 function row(index: number, shiftId: string, venueMemberId: string, shift = cena): ProposalAssignment {
-  return { index, shiftId, shift, venueMemberId, person: venueMemberId, roleId: null, role: null, reason: "", warnings: [] };
+  return { index, shiftId, shift, venueMemberId, person: venueMemberId, roleId: null, role: null, reason: "", warnings: [], applied: null };
 }
 
 describe("bozze dei turni", () => {

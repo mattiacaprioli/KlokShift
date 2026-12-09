@@ -92,9 +92,23 @@ describe("createProposalStore", () => {
       role: "Sala",
       reason: "Più lontana dal contratto",
       warnings: [],
+      applied: null,
     });
     expect(view?.assignments[1]).toMatchObject({ index: 1, person: "Luca Bianchi", role: null });
     expect(view?.uncovered[0]).toMatchObject({ shift: { title: "Pranzo" }, role: "Sala", missing: 2 });
+  });
+
+  it("dopo un'approvazione parziale si sa quali righe sono entrate nei turni", async () => {
+    const { store } = storeWith({
+      ai_proposals: {
+        body: { ...ROW, status: "partially_approved", applied: [{ shiftId: "s-2", venueMemberId: "vm-luca", assignmentId: "a-9" }] },
+      },
+      shifts: { body: [] },
+      venue_members: { body: [] },
+      venue_roles: { body: [] },
+    });
+    const view = await store.get("p-1");
+    expect(view?.assignments.map((a) => a.applied)).toEqual([false, true]);
   });
 
   it("un turno cancellato nel frattempo resta nella bozza, senza orari", async () => {

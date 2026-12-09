@@ -95,6 +95,8 @@ interface ProposalRow {
 interface ProposalDetailRow extends ProposalRow {
   conversation_id: string | null;
   decision_note: string | null;
+  /** Le assegnazioni scritte all'approvazione. */
+  applied: { shiftId: string; venueMemberId: string }[] | null;
 }
 
 const SUMMARY_FIELDS = "id, venue_id, week_start, version, status, source, created_at, decided_at, payload";
@@ -169,13 +171,15 @@ export function createProposalStore(supabase: SupabaseClient): ProposalStore {
     async get(id) {
       const { data, error } = await supabase
         .from("ai_proposals")
-        .select(`${SUMMARY_FIELDS}, conversation_id, decision_note`)
+        .select(`${SUMMARY_FIELDS}, conversation_id, decision_note, applied`)
         .eq("id", id)
         .maybeSingle<ProposalDetailRow>();
       if (error) fail(error);
       if (!data) return null;
 
       const l = await labels(data.venue_id, data.payload);
+      const decided = data.status === "approved" || data.status === "partially_approved";
+      const written = new Set((data.applied ?? []).map((a) => `${a.shiftId}|${a.venueMemberId}`));
       return {
         ...toSummary(data),
         conversationId: data.conversation_id,
@@ -190,6 +194,7 @@ export function createProposalStore(supabase: SupabaseClient): ProposalStore {
           role: l.role(a.roleId),
           reason: a.reason ?? "",
           warnings: a.warnings ?? [],
+          applied: decided ? written.has(`${a.shiftId}|${a.venueMemberId}`) : null,
         })),
         uncovered: data.payload.uncovered.map((u) => ({
           shiftId: u.shiftId,

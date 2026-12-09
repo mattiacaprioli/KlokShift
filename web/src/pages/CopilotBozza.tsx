@@ -227,7 +227,13 @@ function AssignmentRow({
 }) {
   const id = `assegnazione-${a.index}`;
   return (
-    <li className={cn("flex gap-3 px-5 py-3", conflicts && "bg-error/5", selectable && !checked && "opacity-60")}>
+    <li
+      className={cn(
+        "flex gap-3 px-5 py-3",
+        conflicts && "bg-error/5",
+        ((selectable && !checked) || a.applied === false) && "opacity-60",
+      )}
+    >
       {selectable ? (
         <input
           id={id}
@@ -242,6 +248,8 @@ function AssignmentRow({
         <label htmlFor={selectable ? id : undefined} className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-t1">{a.person ?? "Persona non più in sede"}</span>
           {a.role ? <Pill>{a.role}</Pill> : null}
+          {a.applied === true ? <Pill tone="success">Nei turni</Pill> : null}
+          {a.applied === false ? <Pill>Non approvata</Pill> : null}
           {a.warnings.map((w) => (
             <Pill key={w.rule + w.message} tone="warning">
               {w.message}

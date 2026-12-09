@@ -27,6 +27,8 @@ export interface ProposalAssignment {
   role: string | null;
   reason: string;
   warnings: ProposalWarning[];
+  /** Dopo l'approvazione: true se è entrata nei turni, false se il manager l'ha tolta. null finché la bozza è da decidere. */
+  applied: boolean | null;
 }
 
 export interface ProposalUncovered {

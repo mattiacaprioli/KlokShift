@@ -276,7 +276,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 | M0 · Setup | `copilot/`, esclusioni da tsconfig e Metro, CI dedicata, Docker Compose, ADR in file | 4–5 h |
 | M1 · Server MCP | Tool di sola lettura, token → RLS, test di isolamento, verifica ruolo `copilot_worker` | 10–12 h |
 | M2 · Copilot che risponde ✅ | Nest.js, `createAgent` + `MCPAdapter` + middleware, chat SSE nella dashboard, storico, grounding, log dei tool | 10–12 h |
-| M3 · Bozza dei turni | Pianificatore, validatore, `ai_proposals`, `apply_copilot_proposal` | 12–15 h |
+| M3 · Bozza dei turni ✅ | Pianificatore, validatore, `ai_proposals`, `apply_copilot_proposal`, schermata delle bozze, chat flottante con storico | 12–15 h |
 | M3b · Turni dai modelli | US-13 | da stimare |
 | M4 · Routine | Job Scheduler per sede, ruolo `copilot_worker`, notifica | 5–6 h |
 | M5 · Qualità e rilascio | Eval, scelta del modello su Bedrock, OpenTelemetry, deploy, sub-responsabile AWS | 8–10 h |

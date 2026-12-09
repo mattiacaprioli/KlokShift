@@ -106,6 +106,10 @@ function Panel({ api, open, view, conversationId, onView, onOpenConversation, on
     <section
       role="dialog"
       aria-label="Copilot"
+      // Un link nella finestra («Apri e decidi») porta a un'altra pagina: la finestra si chiude.
+      onClickCapture={(event) => {
+        if ((event.target as HTMLElement).closest("a")) onClose();
+      }}
       className={cn(
         "fixed right-6 bottom-24 z-40 h-[min(620px,calc(100dvh-8rem))] w-[400px] flex-col overflow-hidden rounded-2xl border border-border-2 bg-bg-1 shadow-2xl max-sm:inset-x-3 max-sm:w-auto",
         open ? "flex" : "hidden",
