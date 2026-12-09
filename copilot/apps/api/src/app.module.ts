@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { createChatModel, loadLlmConfig } from "@copilot/llm";
-import { createConversationStore, createUserClient, verifyAccessToken } from "@copilot/db";
+import { createConversationStore, createProposalStore, createUserClient, verifyAccessToken } from "@copilot/db";
 import { createRemoteJWKSet } from "jose";
 import { openKlokshiftTools } from "./agent/mcp-tools.js";
 import { streamCopilotReply } from "./agent/stream.js";
@@ -14,6 +14,7 @@ import {
   type CopilotRunner,
 } from "./copilot/copilot.service.js";
 import { HealthController } from "./health.controller.js";
+import { PROPOSAL_STORES, ProposalsController, type ProposalStores } from "./proposals/proposals.controller.js";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -22,7 +23,7 @@ function required(name: string): string {
 }
 
 @Module({
-  controllers: [HealthController, CopilotController],
+  controllers: [HealthController, CopilotController, ProposalsController],
   providers: [
     SupabaseAuthGuard,
     CopilotService,
@@ -32,6 +33,14 @@ function required(name: string): string {
       useFactory: (): ConversationStores => {
         const config = { url: required("SUPABASE_URL"), publishableKey: required("SUPABASE_PUBLISHABLE_KEY") };
         return (token) => createConversationStore(createUserClient(config, token));
+      },
+    },
+    {
+      // Bozze dei turni, anche loro con il client dell'utente: decide la sua RLS.
+      provide: PROPOSAL_STORES,
+      useFactory: (): ProposalStores => {
+        const config = { url: required("SUPABASE_URL"), publishableKey: required("SUPABASE_PUBLISHABLE_KEY") };
+        return (token) => createProposalStore(createUserClient(config, token));
       },
     },
     {

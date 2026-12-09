@@ -133,9 +133,9 @@ Tutte con `Authorization: Bearer <token Supabase>`; 401 senza token, 403 senza C
 | `GET` | `/copilot/conversations/:id` | Storico |
 | `POST` | `/copilot/conversations/:id/messages` | Messaggio, risposta in `text/event-stream` |
 | `GET` | `/copilot/proposals` | Elenco bozze (`venueId`, `status`) |
-| `GET` | `/copilot/proposals/:id` | Una bozza |
-| `POST` | `/copilot/proposals/:id/approve` | Approva tutto o `assignmentIds`; 409 con i conflitti |
-| `POST` | `/copilot/proposals/:id/reject` | Rifiuta con nota |
+| `GET` | `/copilot/proposals/:id` | Una bozza, con orari, nomi e ruoli di oggi; `index` per ogni assegnazione |
+| `POST` | `/copilot/proposals/:id/approve` | Approva tutto o `{ indexes }` (0-based); 409 `proposal_conflicts` con l'elenco, `proposal_not_pending`, `proposal_expired` |
+| `POST` | `/copilot/proposals/:id/reject` | Rifiuta, `{ note }` facoltativa (max 500) |
 | `GET` | `/copilot/audit` | Registro (solo titolare) |
 | `GET`, `PUT` | `/copilot/venues/:venueId/rules` | Regole della sede |
 | `GET` | `/health` | Stato del servizio |
