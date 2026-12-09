@@ -2609,6 +2609,10 @@ export type Database = {
         Args: { p_hash: string; p_user: string }
         Returns: string
       }
+      copilot_planning_snapshot: {
+        Args: { p_venue: string; p_week_start: string }
+        Returns: Json
+      }
       correct_clock_break: {
         Args: { p_minutes: number; p_reason: string; p_record: string }
         Returns: {
