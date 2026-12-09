@@ -17,6 +17,7 @@ import { PersonAvatarProvider } from "./ui/PersonAvatar";
 import { SidebarIcon, type SidebarIconName } from "./ui/SidebarIcon";
 import { AccessBanner } from "./billing/AccessBanner";
 import { COPILOT_API_URL } from "./copilot/client";
+import { CopilotWidget } from "./copilot/CopilotWidget";
 
 type NavItem = {
   to: string;
@@ -268,6 +269,8 @@ export function AppLayout() {
             </div>
             <AccessBanner />
             <PersonAvatarProvider><Outlet /></PersonAvatarProvider>
+            {/* Il Copilot su ogni pagina: pulsante in basso a destra (nascosto su /copilot). */}
+            <CopilotWidget />
           </>
         )}
       </main>

@@ -19,16 +19,15 @@ export type {
 } from "./conversations.js";
 
 export { createProposalStore, ProposalError } from "./proposals.js";
+export type { ProposalErrorCode, ProposalStore } from "./proposals.js";
 export type {
   ApproveResult,
   ProposalAssignment,
   ProposalConflict,
-  ProposalErrorCode,
   ProposalShift,
   ProposalStatus,
-  ProposalStore,
   ProposalSummary,
   ProposalUncovered,
   ProposalView,
   ProposalWarning,
-} from "./proposals.js";
+} from "@copilot/contracts";

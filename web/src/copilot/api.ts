@@ -1,4 +1,4 @@
-import type { SseEvent } from "./contracts";
+import type { ApproveResult, ProposalConflict, ProposalStatus, ProposalSummary, ProposalView, SseEvent } from "./contracts";
 import { readSseEvents } from "./sse";
 
 // Il client HTTP del servizio Copilot (copilot/apps/api). Ogni chiamata porta il
@@ -10,10 +10,18 @@ export type CopilotErrorCode =
   | "workspace_read_only"
   | "not_found"
   | "invalid_request"
+  | "proposal_conflicts"
+  | "proposal_not_pending"
+  | "proposal_expired"
+  | "proposal_invalid"
   | "unavailable";
 
 export class CopilotApiError extends Error {
-  constructor(readonly code: CopilotErrorCode) {
+  constructor(
+    readonly code: CopilotErrorCode,
+    /** Solo con `proposal_conflicts`: le assegnazioni che non passano più le regole. */
+    readonly conflicts: ProposalConflict[] = [],
+  ) {
     super(code);
     this.name = "CopilotApiError";
   }
@@ -37,10 +45,25 @@ export type CopilotTranscript = {
   messages: CopilotMessage[];
 };
 
+/** Una conversazione nello storico: il titolo è la prima domanda (null finché non c'è). */
+export type CopilotConversation = {
+  id: string;
+  venueId: string;
+  title: string | null;
+  createdAt: string;
+  lastMessageAt: string;
+};
+
 export type CopilotApi = {
+  listConversations(): Promise<CopilotConversation[]>;
   createConversation(venueId: string): Promise<string>;
   getConversation(id: string): Promise<CopilotTranscript>;
   sendMessage(id: string, text: string, signal: AbortSignal): AsyncGenerator<SseEvent>;
+  listProposals(venueId: string, status?: ProposalStatus): Promise<ProposalSummary[]>;
+  getProposal(id: string): Promise<ProposalView>;
+  /** Senza `indexes` approva tutto. Tutto o niente: con un conflitto non scrive nulla. */
+  approveProposal(id: string, indexes?: number[]): Promise<ApproveResult>;
+  rejectProposal(id: string, note?: string): Promise<void>;
 };
 
 type Options = {
@@ -50,13 +73,22 @@ type Options = {
   fetch?: typeof fetch;
 };
 
-const KNOWN: CopilotErrorCode[] = ["not_allowed", "workspace_read_only", "not_found", "invalid_request"];
+const KNOWN: CopilotErrorCode[] = [
+  "not_allowed",
+  "workspace_read_only",
+  "not_found",
+  "invalid_request",
+  "proposal_conflicts",
+  "proposal_not_pending",
+  "proposal_expired",
+  "proposal_invalid",
+];
 
 async function errorFrom(res: Response): Promise<CopilotApiError> {
   if (res.status === 401) return new CopilotApiError("unauthorized");
-  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  const body = (await res.json().catch(() => null)) as { error?: string; conflicts?: ProposalConflict[] } | null;
   const code = KNOWN.find((c) => c === body?.error);
-  return new CopilotApiError(code ?? "unavailable");
+  return new CopilotApiError(code ?? "unavailable", code === "proposal_conflicts" ? (body?.conflicts ?? []) : []);
 }
 
 export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThis.fetch }: Options): CopilotApi {
@@ -85,6 +117,11 @@ export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThi
       return ((await res.json()) as { id: string }).id;
     },
 
+    async listConversations() {
+      const res = await request("/copilot/conversations");
+      return ((await res.json()) as { conversations: CopilotConversation[] }).conversations;
+    },
+
     async getConversation(id) {
       const res = await request(`/copilot/conversations/${encodeURIComponent(id)}`);
       return (await res.json()) as CopilotTranscript;
@@ -98,6 +135,32 @@ export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThi
       });
       if (!res.body) throw new CopilotApiError("unavailable");
       yield* readSseEvents(res.body);
+    },
+
+    async listProposals(venueId, status) {
+      const query = new URLSearchParams({ venueId, ...(status ? { status } : {}) });
+      const res = await request(`/copilot/proposals?${query}`);
+      return ((await res.json()) as { proposals: ProposalSummary[] }).proposals;
+    },
+
+    async getProposal(id) {
+      const res = await request(`/copilot/proposals/${encodeURIComponent(id)}`);
+      return (await res.json()) as ProposalView;
+    },
+
+    async approveProposal(id, indexes) {
+      const res = await request(`/copilot/proposals/${encodeURIComponent(id)}/approve`, {
+        method: "POST",
+        body: JSON.stringify(indexes ? { indexes } : {}),
+      });
+      return (await res.json()) as ApproveResult;
+    },
+
+    async rejectProposal(id, note) {
+      await request(`/copilot/proposals/${encodeURIComponent(id)}/reject`, {
+        method: "POST",
+        body: JSON.stringify(note ? { note } : {}),
+      });
     },
   };
 }

@@ -35,6 +35,8 @@ export class ConversationError extends Error {
 
 export interface ConversationStore {
   create(venueId: string): Promise<string>;
+  /** Le mie conversazioni, dall'ultima usata. La RLS mostra solo quelle delle sedi che gestisco ancora. */
+  list(limit: number): Promise<Conversation[]>;
   /** null se non esiste o non è (più) tua: per chi chiede è lo stesso. */
   get(id: string): Promise<Conversation | null>;
   /** Gli ultimi `limit` messaggi, dal più vecchio al più nuovo. */
@@ -57,6 +59,14 @@ interface ConversationRow {
   last_message_at: string;
 }
 
+const toConversation = (row: ConversationRow): Conversation => ({
+  id: row.id,
+  venueId: row.venue_id,
+  title: row.title,
+  createdAt: row.created_at,
+  lastMessageAt: row.last_message_at,
+});
+
 interface MessageRow {
   id: string;
   role: MessageRole;
@@ -73,6 +83,17 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
       return data as string;
     },
 
+    async list(limit) {
+      const { data, error } = await supabase
+        .from("ai_conversations")
+        .select("id, venue_id, title, created_at, last_message_at")
+        .order("last_message_at", { ascending: false })
+        .limit(limit)
+        .returns<ConversationRow[]>();
+      if (error) fail(error);
+      return (data ?? []).map(toConversation);
+    },
+
     async get(id) {
       const { data, error } = await supabase
         .from("ai_conversations")
@@ -80,14 +101,7 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
         .eq("id", id)
         .maybeSingle<ConversationRow>();
       if (error) fail(error);
-      if (!data) return null;
-      return {
-        id: data.id,
-        venueId: data.venue_id,
-        title: data.title,
-        createdAt: data.created_at,
-        lastMessageAt: data.last_message_at,
-      };
+      return data ? toConversation(data) : null;
     },
 
     async messages(id, limit) {

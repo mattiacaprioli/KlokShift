@@ -1,23 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useOwnerVenues } from "@/features/venues/OwnerVenues";
-import { cn } from "@/lib/cn";
 import type { CopilotApi } from "../copilot/api";
-import type { ChatMessage } from "../copilot/chatState";
+import { ChatMessageRow } from "../copilot/ChatMessageRow";
 import { copilotApi } from "../copilot/client";
+import { SUGGESTIONS } from "../copilot/suggestions";
 import { copilotErrorMessage, useCopilotChat } from "../copilot/useCopilotChat";
 import { NoVenues } from "../venues/NoVenues";
-import { Button, PageHeader, Placeholder, Select, Spinner } from "../ui/primitives";
+import { Button, ButtonLink, PageHeader, Placeholder, Select, Spinner } from "../ui/primitives";
 
 const MAX_LENGTH = 2000;
-
-/** Domande pronte: mostrano cosa sa fare il Copilot senza dover leggere istruzioni. */
-const SUGGESTIONS = [
-  "Chi lavora questo sabato?",
-  "Quali turni della settimana sono ancora in bozza?",
-  "Chi è assente la prossima settimana?",
-  "Quante ore ha lavorato il team questo mese?",
-];
 
 export function CopilotPage() {
   if (!copilotApi) {
@@ -82,11 +74,14 @@ function CopilotChat({ api }: { api: CopilotApi }) {
         title="Copilot"
         subtitle={venueName ? `Sede ${venueName} · risponde solo con i dati di KlokShift` : "Risponde solo con i dati di KlokShift"}
         actions={
-          id ? (
-            <Button onClick={() => navigate("/copilot")} disabled={chat.busy}>
-              Nuova conversazione
-            </Button>
-          ) : null
+          <>
+            <ButtonLink to="/copilot/bozze">Bozze dei turni</ButtonLink>
+            {id ? (
+              <Button onClick={() => navigate("/copilot")} disabled={chat.busy}>
+                Nuova conversazione
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -102,7 +97,7 @@ function CopilotChat({ api }: { api: CopilotApi }) {
           <div className="flex flex-col gap-6 pt-6">
             <p className="max-w-xl text-sm text-t2">
               Chiedi dei turni, del team, delle assenze e delle ore delle tue sedi. Il Copilot legge i dati con i tuoi
-              permessi e per ora non modifica niente.
+              permessi e può preparare una bozza dei turni: non cambia niente finché non la approvi tu.
             </p>
             {venues.length > 1 ? (
               <div className="max-w-xs">
@@ -129,7 +124,7 @@ function CopilotChat({ api }: { api: CopilotApi }) {
         ) : (
           <ol className="flex flex-col gap-4 pt-2">
             {chat.messages.map((m) => (
-              <MessageRow key={m.id} message={m} activity={m === last ? chat.activity : null} />
+              <ChatMessageRow key={m.id} message={m} activity={m === last ? chat.activity : null} />
             ))}
           </ol>
         )}
@@ -160,33 +155,5 @@ function CopilotChat({ api }: { api: CopilotApi }) {
         <p className="mt-2 text-xs text-t4">Il Copilot può sbagliare: controlla i turni prima di decidere.</p>
       </form>
     </div>
-  );
-}
-
-function MessageRow({ message, activity }: { message: ChatMessage; activity: string | null }) {
-  const mine = message.role === "user";
-  const waiting = message.status === "streaming" && !message.content;
-  return (
-    <li className={cn("flex", mine ? "justify-end" : "justify-start")}>
-      <div
-        className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-3 text-sm",
-          mine ? "bg-gold/12 text-t1" : "border border-border-2 bg-bg-card text-t1",
-        )}
-      >
-        {message.content ? <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p> : null}
-        {message.status === "streaming" ? (
-          // Una riga sola che cambia: lo screen reader la legge senza rileggere tutto.
-          <p aria-live="polite" className={cn("text-xs text-t3", message.content && "mt-2")}>
-            {activity ? `${activity}…` : waiting ? "Ci penso…" : null}
-          </p>
-        ) : null}
-        {message.error ? (
-          <p role="status" className={cn("text-xs text-error", message.content && "mt-2")}>
-            {message.error}
-          </p>
-        ) : null}
-      </div>
-    </li>
   );
 }

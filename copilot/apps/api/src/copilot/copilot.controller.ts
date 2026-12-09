@@ -48,6 +48,11 @@ export class CopilotController {
     return { id: await orForbidden(this.copilot.create(req.user.token, parsed.data.venueId)) };
   }
 
+  @Get("conversations")
+  async list(@Req() req: AuthenticatedRequest) {
+    return { conversations: await this.copilot.list(req.user.token) };
+  }
+
   @Get("conversations/:id")
   async transcript(@Param("id") id: string, @Req() req: AuthenticatedRequest) {
     const conversation = await this.copilot.transcript(req.user.token, parseId(id));

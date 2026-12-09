@@ -51,4 +51,29 @@ describe("createCopilotApi", () => {
     for await (const e of api.sendMessage("conv-1", "ciao", new AbortController().signal)) events.push(e);
     expect(events).toEqual([{ type: "token", text: "Ciao" }, { type: "done" }]);
   });
+
+  it("le bozze: elenco filtrato, approvazione parziale, rifiuto con nota", async () => {
+    const { api, calls } = apiAnswering(json(200, { proposals: [], status: "partially_approved", applied: [] }));
+    await api.listProposals("v-1", "pending");
+    await api.approveProposal("p-1", [0, 2]);
+    await api.approveProposal("p-1");
+    await api.rejectProposal("p-1", "Troppi avvisi");
+    expect(calls.map((c) => [c.init.method ?? "GET", c.url, c.init.body ? JSON.parse(String(c.init.body)) : null])).toEqual([
+      ["GET", "http://localhost:3100/copilot/proposals?venueId=v-1&status=pending", null],
+      ["POST", "http://localhost:3100/copilot/proposals/p-1/approve", { indexes: [0, 2] }],
+      ["POST", "http://localhost:3100/copilot/proposals/p-1/approve", {}],
+      ["POST", "http://localhost:3100/copilot/proposals/p-1/reject", { note: "Troppi avvisi" }],
+    ]);
+  });
+
+  it("un 409 con i conflitti li porta nell'errore", async () => {
+    const conflicts = [{ rule: "R3", message: "Emma è assente.", shiftId: "s-1", venueMemberId: "vm-1" }];
+    const error = await apiAnswering(json(409, { error: "proposal_conflicts", conflicts }))
+      .api.approveProposal("p-1")
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "proposal_conflicts", conflicts });
+    await expect(apiAnswering(json(409, { error: "proposal_expired" })).api.approveProposal("p-1")).rejects.toEqual(
+      new CopilotApiError("proposal_expired"),
+    );
+  });
 });

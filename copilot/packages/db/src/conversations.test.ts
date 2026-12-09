@@ -59,4 +59,15 @@ describe("createConversationStore", () => {
       body: { p_conversation: "conv-1", p_role: "assistant", p_content: "", p_status: "aborted" },
     });
   });
+
+  it("l'elenco parte dall'ultima conversazione usata", async () => {
+    const { store, calls } = storeAnswering(200, [
+      { id: "c2", venue_id: "v", title: "Chi lavora sabato?", created_at: "t1", last_message_at: "t3" },
+    ]);
+    expect(await store.list(30)).toEqual([
+      { id: "c2", venueId: "v", title: "Chi lavora sabato?", createdAt: "t1", lastMessageAt: "t3" },
+    ]);
+    expect(calls[0]?.url).toContain("order=last_message_at.desc");
+    expect(calls[0]?.url).toContain("limit=30");
+  });
 });

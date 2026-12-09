@@ -13,6 +13,8 @@ export type ChatMessage = {
   status: ChatMessageStatus;
   /** Perché la risposta non è arrivata: lo legge il manager. */
   error?: string;
+  /** La bozza dei turni preparata in questa risposta, da aprire e decidere. */
+  proposal?: { id: string; summary: string };
 };
 
 export type ChatState = {
@@ -103,12 +105,17 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           return { ...state, activity: null, messages: updateStreaming(state, (m) => ({ ...m, content: m.content + event.text })) };
         case "tool_start":
           return { ...state, activity: event.label };
+        case "proposal":
+          return {
+            ...state,
+            messages: updateStreaming(state, (m) => ({ ...m, proposal: { id: event.proposalId, summary: event.summary } })),
+          };
         case "error":
           return { ...state, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "error", error: event.message })) };
         case "done":
           return { ...state, busy: false, activity: null, messages: updateStreaming(state, (m) => ({ ...m, status: "complete" })) };
         default:
-          // meta, tool_end, sources, proposal: per ora niente da mostrare.
+          // meta, tool_end, sources: per ora niente da mostrare.
           return state;
       }
     }

@@ -69,4 +69,18 @@ describe("chatReducer", () => {
     expect(state).toMatchObject({ venueId: "v-2", busy: true });
     expect(state.messages.at(-1)).toMatchObject({ content: "Ok", status: "streaming" });
   });
+
+  it("la bozza dei turni resta attaccata alla risposta che l'ha preparata", () => {
+    const state = run(
+      send,
+      { type: "event", event: { type: "proposal", proposalId: "p-1", summary: "12 posti coperti, 2 scoperti" } },
+      { type: "event", event: { type: "token", text: "Ho preparato la bozza." } },
+      { type: "event", event: { type: "done" } },
+    );
+    expect(state.messages.at(-1)).toMatchObject({
+      content: "Ho preparato la bozza.",
+      status: "complete",
+      proposal: { id: "p-1", summary: "12 posti coperti, 2 scoperti" },
+    });
+  });
 });

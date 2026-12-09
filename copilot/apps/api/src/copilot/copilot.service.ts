@@ -15,6 +15,8 @@ export type ConversationStores = (token: string) => ConversationStore;
 
 /** Quanti messaggi precedenti vede il modello: abbastanza per il contesto, pochi per i costi. */
 export const HISTORY_LIMIT = 20;
+/** Quante conversazioni mostra lo storico della dashboard (si cancellano dopo 90 giorni). */
+export const LIST_LIMIT = 50;
 /** Quanti ne mostra la dashboard aprendo una chat. */
 export const TRANSCRIPT_LIMIT = 200;
 /** Come la colonna ai_messages.content. */
@@ -36,6 +38,10 @@ export class CopilotService {
 
   create(token: string, venueId: string): Promise<string> {
     return this.stores(token).create(venueId);
+  }
+
+  list(token: string): Promise<Conversation[]> {
+    return this.stores(token).list(LIST_LIMIT);
   }
 
   async transcript(token: string, id: string): Promise<(Conversation & { messages: StoredMessage[] }) | null> {

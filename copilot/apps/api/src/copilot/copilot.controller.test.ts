@@ -83,6 +83,16 @@ describe("API del Copilot", () => {
     expect(storeTokens.every((t) => t === token)).toBe(true);
   });
 
+  it("lo storico elenca le conversazioni dall'ultima usata", async () => {
+    const first = await api().post("/copilot/conversations").set(auth()).send({ venueId: VENUE });
+    const second = await api().post("/copilot/conversations").set(auth()).send({ venueId: VENUE });
+    const res = await api().get("/copilot/conversations").set(auth());
+    expect(res.status).toBe(200);
+    const ids = res.body.conversations.map((c: { id: string }) => c.id);
+    expect(ids.indexOf(second.body.id)).toBeLessThan(ids.indexOf(first.body.id));
+    expect((await api().get("/copilot/conversations")).status).toBe(401);
+  });
+
   it("su una sede non gestita risponde 403 con il motivo", async () => {
     const res = await api().post("/copilot/conversations").set(auth()).send({ venueId: FORBIDDEN_VENUE });
     expect(res.status).toBe(403);

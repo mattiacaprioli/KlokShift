@@ -130,6 +130,7 @@ Tutte con `Authorization: Bearer <token Supabase>`; 401 senza token, 403 senza C
 | Metodo | Percorso | Cosa fa |
 | --- | --- | --- |
 | `POST` | `/copilot/conversations` | Apre una conversazione su una sede |
+| `GET` | `/copilot/conversations` | Le mie conversazioni, dall'ultima usata (max 50) |
 | `GET` | `/copilot/conversations/:id` | Storico |
 | `POST` | `/copilot/conversations/:id/messages` | Messaggio, risposta in `text/event-stream` |
 | `GET` | `/copilot/proposals` | Elenco bozze (`venueId`, `status`) |

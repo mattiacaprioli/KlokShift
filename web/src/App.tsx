@@ -33,6 +33,8 @@ import { AiutoPage } from "./pages/Aiuto";
 import { PianoPage } from "./pages/Piano";
 import { ProvaPage } from "./pages/Prova";
 import { CopilotPage } from "./pages/Copilot";
+import { CopilotBozzaPage } from "./pages/CopilotBozza";
+import { CopilotBozzePage } from "./pages/CopilotBozze";
 import { RequirePermission } from "./ui/RequirePermission";
 import { AccettaTerminiPage } from "./pages/AccettaTermini";
 import { resolveLegalGate } from "@/features/legal/gate";
@@ -207,6 +209,9 @@ function Dashboard({ userId }: { userId: string }) {
           <Route path="/chat/:id" element={<ChatPage />} />
           {/* Come la chat: con o senza conversazione aperta. */}
           <Route path="/copilot" element={<CopilotPage />} />
+          {/* "bozze" è un segmento fisso: vince sempre su :id. */}
+          <Route path="/copilot/bozze" element={<CopilotBozzePage />} />
+          <Route path="/copilot/bozze/:id" element={<CopilotBozzaPage />} />
           <Route path="/copilot/:id" element={<CopilotPage />} />
           <Route path="/sede" element={<SedePage />} />
           <Route path="/sede/nuovo" element={<SedeNuovaPage />} />

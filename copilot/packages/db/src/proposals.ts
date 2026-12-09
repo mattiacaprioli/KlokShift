@@ -1,79 +1,19 @@
+import type {
+  ProposalStatus,
+  ProposalWarning,
+  ProposalShift,
+  ProposalAssignment,
+  ProposalUncovered,
+  ProposalSummary,
+  ProposalView,
+  ProposalConflict,
+  ApproveResult,
+} from "@copilot/contracts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Le bozze dei turni del Copilot (migrations copilot_proposals e copilot_proposal_apply).
 // Lettura dalla tabella con la RLS, decisioni solo con le RPC: approva o rifiuta il
 // database, che ricontrolla le regole sui dati di quel momento (ADR-0005).
-
-export type ProposalStatus = "pending" | "approved" | "partially_approved" | "rejected" | "superseded" | "expired";
-
-export interface ProposalWarning {
-  rule: string;
-  message: string;
-}
-
-/** Il turno come lo vede il manager. null se nel frattempo è stato cancellato. */
-export interface ProposalShift {
-  date: string;
-  startTime: string;
-  endTime: string;
-  title: string;
-}
-
-export interface ProposalAssignment {
-  /** Posizione nella bozza (0-based): è quella che si passa per approvare solo una parte. */
-  index: number;
-  shiftId: string;
-  shift: ProposalShift | null;
-  venueMemberId: string;
-  person: string | null;
-  roleId: string | null;
-  role: string | null;
-  reason: string;
-  warnings: ProposalWarning[];
-}
-
-export interface ProposalUncovered {
-  shiftId: string;
-  shift: ProposalShift | null;
-  roleId: string | null;
-  role: string | null;
-  missing: number;
-  reason: string;
-}
-
-export interface ProposalSummary {
-  id: string;
-  venueId: string;
-  weekStart: string;
-  version: number;
-  status: ProposalStatus;
-  source: "chat" | "routine";
-  createdAt: string;
-  decidedAt: string | null;
-  covered: number;
-  uncoveredPositions: number;
-  warnings: number;
-}
-
-export interface ProposalView extends ProposalSummary {
-  conversationId: string | null;
-  decisionNote: string | null;
-  assignments: ProposalAssignment[];
-  uncovered: ProposalUncovered[];
-}
-
-/** Un'assegnazione che non passa più le regole, al momento dell'approvazione. */
-export interface ProposalConflict {
-  rule: string;
-  message: string;
-  shiftId: string;
-  venueMemberId: string;
-}
-
-export interface ApproveResult {
-  status: "approved" | "partially_approved" | "expired";
-  applied: { shiftId: string; venueMemberId: string; assignmentId: string }[];
-}
 
 export type ProposalErrorCode =
   | "not_allowed"

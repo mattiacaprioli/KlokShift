@@ -13,6 +13,9 @@ export function fakeConversationStore(owned: Conversation[] = []) {
       conversations.set(id, { id, venueId, title: null, createdAt: "t", lastMessageAt: "t" });
       return id;
     },
+    async list(limit) {
+      return [...conversations.values()].reverse().slice(0, limit);
+    },
     async get(id) {
       return conversations.get(id) ?? null;
     },
