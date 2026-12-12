@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useOwnerVenues } from "@/features/venues/OwnerVenues";
 import { cn } from "@/lib/cn";
 import { CopilotApiError, type CopilotApi } from "../copilot/api";
 import { copilotApi } from "../copilot/client";
-import type { ProposalAssignment, ProposalView } from "../copilot/contracts";
+import type { ProposalAssignment, ProposalUncovered, ProposalView } from "../copilot/contracts";
+import { ProposalGrid, type Focus } from "../copilot/ProposalGrid";
 import {
   allIndexes,
+  buildGrid,
   conflictsByIndex,
-  groupByShift,
   proposalErrorMessage,
   shiftLabel,
   STATUS_LABEL,
@@ -16,7 +17,7 @@ import {
   weekLabel,
 } from "../copilot/proposals";
 import { useProposal, useProposalDecisions } from "../copilot/useProposals";
-import { Button, ButtonLink, Card, PageHeader, Pill, Placeholder, Spinner, Textarea } from "../ui/primitives";
+import { Button, ButtonLink, PageHeader, Pill, Placeholder, Spinner, Textarea } from "../ui/primitives";
 
 const DECIDED_AT = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
@@ -59,6 +60,8 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
 
   const [selected, setSelected] = useState(() => allIndexes(view));
   const [rejecting, setRejecting] = useState(false);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [onlyAttention, setOnlyAttention] = useState(false);
   const [note, setNote] = useState("");
 
   // I conflitti dell'ultimo tentativo, sulle righe che si stavano approvando.
@@ -87,8 +90,22 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
 
   const busy = approve.isPending || reject.isPending;
 
+  const fullGrid = useMemo(() => buildGrid(view), [view]);
+  // «Solo chi ha avvisi o conflitti»: con 30 persone restano quelle da guardare.
+  const grid = onlyAttention
+    ? { ...fullGrid, rows: fullGrid.rows.filter((r) => r.warnings > 0 || r.days.flat().some((a) => conflicts.has(a.index))) }
+    : fullGrid;
+  const attentionCount = fullGrid.rows.filter((r) => r.warnings > 0 || r.days.flat().some((a) => conflicts.has(a.index))).length;
+  const focused =
+    focus?.kind === "assignment"
+      ? { kind: "assignment" as const, item: view.assignments.find((a) => a.index === focus.index) }
+      : focus?.kind === "uncovered"
+        ? { kind: "uncovered" as const, item: fullGrid.uncovered[focus.day]?.[focus.position] }
+        : null;
+
   return (
-    <div className="mx-auto max-w-3xl">
+    // Più larga delle altre pagine del Copilot: sette colonne di giorni.
+    <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Bozza dei turni"
         badge={<Pill tone={STATUS_TONE[view.status]}>{STATUS_LABEL[view.status]}</Pill>}
@@ -107,9 +124,9 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
 
       {pending ? (
         <p className="mb-6 max-w-2xl text-sm text-t3">
-          Il Copilot ha proposto chi mettere nei turni in bozza. Togli le righe che non ti convincono e approva: le
-          regole della sede si ricontrollano adesso, sui dati di questo momento. I turni restano in bozza finché non li
-          pubblichi.
+          Il Copilot ha proposto chi mettere nei turni. Clicca un turno per vedere il perché e, se non ti convince,
+          toglierlo; poi approva. Le regole della sede si ricontrollano adesso, sui dati di questo momento, e i turni
+          restano in bozza finché non li pubblichi.
           {view.newShifts > 0 ? " Approvando nascono anche i turni nuovi, tutti, anche quelli senza persone." : ""}
         </p>
       ) : (
@@ -127,48 +144,42 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-4">
-        {groupByShift(view.assignments).map((group) => (
-          <Card key={group.shiftId} className="p-0">
-            <h2 className="flex flex-wrap items-center gap-2 border-b border-border-2 px-5 py-3 text-sm font-semibold text-t1">
-              {shiftLabel(group.shift)}
-              {group.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
-            </h2>
-            <ul className="divide-y divide-border-2">
-              {group.assignments.map((a) => (
-                <AssignmentRow
-                  key={a.index}
-                  assignment={a}
-                  selectable={pending}
-                  checked={selected.has(a.index)}
-                  disabled={busy}
-                  conflicts={conflicts.get(a.index)}
-                  onToggle={() => toggle(a.index)}
-                />
-              ))}
-            </ul>
-          </Card>
-        ))}
-      </div>
+      {attentionCount > 0 ? (
+        <label className="mb-3 flex w-fit items-center gap-2 text-sm text-t2">
+          <input type="checkbox" checked={onlyAttention} onChange={(e) => setOnlyAttention(e.target.checked)} className="accent-gold" />
+          Solo chi ha avvisi o conflitti ({attentionCount})
+        </label>
+      ) : null}
 
-      {view.uncovered.length > 0 ? (
-        <section className="mt-8">
-          <h2 className="mb-3 text-sm font-semibold text-t1">Posti ancora scoperti</h2>
-          <ul className="flex flex-col gap-2">
-            {view.uncovered.map((u, i) => (
-              <li key={i} className="rounded-xl border border-dashed border-border-2 px-4 py-3 text-sm">
-                <p className="flex flex-wrap items-center gap-2 text-t1">
-                  <span>
-                    {shiftLabel(u.shift)}
-                    {u.role ? ` · ${u.role}` : ""} · {u.missing === 1 ? "manca 1 persona" : `mancano ${u.missing} persone`}
-                  </span>
-                  {u.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
-                </p>
-                {u.reason ? <p className="mt-1 text-xs text-t3">{u.reason}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <ProposalGrid
+        grid={grid}
+        pending={pending}
+        selected={selected}
+        conflicts={conflicts}
+        focus={focus}
+        onFocus={setFocus}
+      />
+
+      {focused?.item ? (
+        <DetailPanel
+          detail={focused}
+          pending={pending}
+          included={focused.kind === "assignment" && selected.has(focused.item.index)}
+          conflicts={focused.kind === "assignment" ? conflicts.get(focused.item.index) : undefined}
+          disabled={busy}
+          onToggle={() => {
+            if (focused.kind === "assignment" && focused.item) toggle(focused.item.index);
+          }}
+        />
+      ) : (
+        <p className="mt-4 text-sm text-t3">Clicca un turno per vedere perché il Copilot ha scelto quella persona.</p>
+      )}
+
+      {fullGrid.orphans.length > 0 ? (
+        <p className="mt-4 text-sm text-t3">
+          {fullGrid.orphans.length === 1 ? "1 turno" : `${fullGrid.orphans.length} turni`} della bozza non esistono più:
+          approvando, quelle righe daranno un conflitto.
+        </p>
       ) : null}
 
       {pending ? (
@@ -218,60 +229,79 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
   );
 }
 
-function AssignmentRow({
-  assignment: a,
-  selectable,
-  checked,
-  disabled,
+type Detail =
+  | { kind: "assignment"; item: ProposalAssignment | undefined }
+  | { kind: "uncovered"; item: ProposalUncovered | undefined };
+
+/** Il dettaglio del turno cliccato: chi, quando, perché, avvisi e conflitti; qui si toglie o si rimette. */
+function DetailPanel({
+  detail,
+  pending,
+  included,
   conflicts,
+  disabled,
   onToggle,
 }: {
-  assignment: ProposalAssignment;
-  selectable: boolean;
-  checked: boolean;
-  disabled: boolean;
+  detail: Detail;
+  pending: boolean;
+  included: boolean;
   conflicts: string[] | undefined;
+  disabled: boolean;
   onToggle(): void;
 }) {
-  const id = `assegnazione-${a.index}`;
+  if (detail.kind === "uncovered") {
+    const u = detail.item!;
+    return (
+      <section aria-live="polite" className="mt-4 rounded-xl border border-error/40 bg-error/5 px-4 py-3 text-sm">
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-t1">
+          {shiftLabel(u.shift)}
+          {u.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
+        </p>
+        <p className="mt-1 text-error">
+          {u.role ? `${u.role}: ` : ""}
+          {u.missing === 1 ? "manca 1 persona" : `mancano ${u.missing} persone`}
+        </p>
+        {u.reason ? <p className="mt-1 text-t3">{u.reason}</p> : null}
+      </section>
+    );
+  }
+  const a = detail.item!;
   return (
-    <li
+    <section
+      aria-live="polite"
       className={cn(
-        "flex gap-3 px-5 py-3",
-        conflicts && "bg-error/5",
-        ((selectable && !checked) || a.applied === false) && "opacity-60",
+        "mt-4 flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm",
+        conflicts ? "border-error/40 bg-error/5" : "border-border-2 bg-bg-2",
       )}
     >
-      {selectable ? (
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={onToggle}
-          className="mt-1 h-4 w-4 shrink-0 accent-gold"
-        />
-      ) : null}
       <div className="min-w-0 flex-1">
-        <label htmlFor={selectable ? id : undefined} className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-t1">{a.person ?? "Persona non più in sede"}</span>
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-t1">
+          {a.person ?? "Persona non più in sede"}
           {a.role ? <Pill>{a.role}</Pill> : null}
+          {a.newShift ? <Pill tone="gold">Nuovo turno</Pill> : null}
           {a.applied === true ? <Pill tone="success">Nei turni</Pill> : null}
           {a.applied === false ? <Pill>Non approvata</Pill> : null}
-          {a.warnings.map((w) => (
-            <Pill key={w.rule + w.message} tone="warning">
-              {w.message}
-            </Pill>
-          ))}
-        </label>
-        {a.reason ? <p className="mt-1 text-xs text-t3">{a.reason}</p> : null}
+          {pending && !included ? <Pill>Tolta dalla bozza</Pill> : null}
+        </p>
+        <p className="mt-0.5 text-t2">{shiftLabel(a.shift)}</p>
+        {a.reason ? <p className="mt-1 text-t3">{a.reason}</p> : null}
+        {a.warnings.map((w) => (
+          <p key={w.rule + w.message} className="mt-1 font-semibold text-warning">
+            {w.message}
+          </p>
+        ))}
         {conflicts?.map((message) => (
-          <p key={message} className="mt-1 text-xs font-semibold text-error">
+          <p key={message} className="mt-1 font-semibold text-error">
             {message}
           </p>
         ))}
       </div>
-    </li>
+      {pending ? (
+        <Button onClick={onToggle} disabled={disabled}>
+          {included ? "Togli dalla bozza" : "Rimetti nella bozza"}
+        </Button>
+      ) : null}
+    </section>
   );
 }
 

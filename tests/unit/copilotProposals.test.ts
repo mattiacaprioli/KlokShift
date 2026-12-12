@@ -4,7 +4,8 @@ import type { ProposalAssignment } from "../../web/src/copilot/contracts";
 import {
   allIndexes,
   conflictsByIndex,
-  groupByShift,
+  buildGrid,
+  dayLabel,
   mondayOf,
   weekOptions,
   proposalErrorMessage,
@@ -30,13 +31,25 @@ describe("bozze dei turni", () => {
     expect(shiftLabel(null)).toBe("Turno non più disponibile");
   });
 
-  it("raggruppa per turno in ordine di orario, i turni spariti in fondo", () => {
-    const groups = groupByShift([row(0, "s-cena", "emma"), row(1, "s-via", "luca", null as never), row(2, "s-pranzo", "anna", pranzo), row(3, "s-cena", "luca")]);
-    expect(groups.map((g) => [g.shiftId, g.assignments.map((a) => a.index)])).toEqual([
-      ["s-pranzo", [2]],
-      ["s-cena", [0, 3]],
-      ["s-via", [1]],
-    ]);
+  it("la griglia: persone in riga per nome, giorni in colonna, scoperti in cima, turni spariti a parte", () => {
+    const grid = buildGrid({
+      weekStart: "2026-12-14",
+      assignments: [
+        row(0, "s-cena", "luca"),
+        row(1, "s-pranzo", "luca", pranzo),
+        row(2, "s-via", "anna", null as never),
+        { ...row(3, "s-cena", "emma"), person: "Emma", warnings: [{ rule: "R6", message: "Riposo breve" }] },
+      ],
+      uncovered: [{ shiftId: "s-cena", shift: cena, newShift: false, roleId: "r", role: "Barman", missing: 1, reason: "" }],
+    });
+    expect(grid.dates).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(grid.rows.map((r) => r.person)).toEqual(["Emma", "luca"]);
+    // Martedì di Luca: prima il pranzo, poi la cena.
+    expect(grid.rows[1]!.days[1]!.map((a) => a.index)).toEqual([1, 0]);
+    expect(grid.rows[0]!.warnings).toBe(1);
+    expect(grid.uncovered[1]).toHaveLength(1);
+    expect(grid.orphans.map((a) => a.index)).toEqual([2]);
+    expect(dayLabel("2026-12-15")).toBe("mar 15");
   });
 
   it("i conflitti finiscono sulla riga giusta, solo fra quelle che si approvavano", () => {

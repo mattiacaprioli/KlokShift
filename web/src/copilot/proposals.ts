@@ -1,5 +1,12 @@
 import { CopilotApiError } from "./api";
-import type { ProposalAssignment, ProposalConflict, ProposalShift, ProposalStatus, ProposalView } from "./contracts";
+import type {
+  ProposalAssignment,
+  ProposalConflict,
+  ProposalShift,
+  ProposalStatus,
+  ProposalUncovered,
+  ProposalView,
+} from "./contracts";
 
 // La logica della schermata delle bozze, senza React: raggruppare per turno,
 // scrivere date e stati, appoggiare i conflitti sulla riga giusta.
@@ -49,25 +56,81 @@ export const STATUS_TONE: Record<ProposalStatus, "gold" | "success" | "neutral" 
   expired: "neutral",
 };
 
-export type ShiftGroup = {
-  shiftId: string;
-  shift: ProposalShift | null;
-  /** Il turno nasce con la bozza, da un modello. */
-  newShift: boolean;
-  assignments: ProposalAssignment[];
+/** «18:00–23:00» */
+export const timeRange = (shift: ProposalShift) => `${shift.startTime}–${shift.endTime}`;
+
+/** «lun 21» per l'intestazione della griglia. */
+export function dayLabel(date: string): string {
+  return new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", timeZone: "UTC" })
+    .format(utc(date))
+    .replace(/\./g, "");
+}
+
+export type GridRow = {
+  venueMemberId: string;
+  person: string;
+  /** Le assegnazioni di ogni giorno (7 colonne), in ordine di orario. */
+  days: ProposalAssignment[][];
+  /** Quante righe di questa persona hanno avvisi: serve al filtro. */
+  warnings: number;
 };
 
-/** Le assegnazioni raccolte per turno, in ordine di giorno e orario; i turni spariti in fondo. */
-export function groupByShift(assignments: ProposalAssignment[]): ShiftGroup[] {
-  const groups = new Map<string, ShiftGroup>();
-  for (const a of assignments) {
-    const group = groups.get(a.shiftId) ?? { shiftId: a.shiftId, shift: a.shift, newShift: a.newShift, assignments: [] };
-    group.assignments.push(a);
-    groups.set(a.shiftId, group);
+export type ProposalGrid = {
+  /** I 7 giorni, da lunedì. */
+  dates: string[];
+  /** «Da coprire»: i posti scoperti di ogni giorno. */
+  uncovered: ProposalUncovered[][];
+  rows: GridRow[];
+  /** Turni spariti nel frattempo: non hanno un giorno, vanno elencati a parte. */
+  orphans: ProposalAssignment[];
+};
+
+const byTime = (a: { shift: ProposalShift | null }, b: { shift: ProposalShift | null }) =>
+  (a.shift?.startTime ?? "").localeCompare(b.shift?.startTime ?? "");
+
+/**
+ * La bozza come la griglia di Turni: persone in riga, giorni in colonna, i posti scoperti
+ * in cima. Con 30 persone la pagina resta alta 30 righe, non 60 schede.
+ */
+export function buildGrid(view: Pick<ProposalView, "weekStart" | "assignments" | "uncovered">): ProposalGrid {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(view.weekStart, i));
+  const column = (date: string | undefined) => (date ? dates.indexOf(date) : -1);
+  const empty = <T,>() => dates.map(() => [] as T[]);
+
+  const rows = new Map<string, GridRow>();
+  const orphans: ProposalAssignment[] = [];
+  for (const a of view.assignments) {
+    const col = column(a.shift?.date);
+    if (col < 0) {
+      orphans.push(a);
+      continue;
+    }
+    const row = rows.get(a.venueMemberId) ?? {
+      venueMemberId: a.venueMemberId,
+      person: a.person ?? "Persona non più in sede",
+      days: empty<ProposalAssignment>(),
+      warnings: 0,
+    };
+    row.days[col]!.push(a);
+    if (a.warnings.length > 0) row.warnings += 1;
+    rows.set(a.venueMemberId, row);
   }
-  // Confronto per codice, non localeCompare: "~" deve stare dopo le date.
-  const key = (g: ShiftGroup) => (g.shift ? `${g.shift.date} ${g.shift.startTime}` : "~");
-  return [...groups.values()].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+
+  const uncovered = empty<ProposalUncovered>();
+  for (const u of view.uncovered) {
+    const col = column(u.shift?.date);
+    if (col >= 0) uncovered[col]!.push(u);
+  }
+
+  for (const row of rows.values()) row.days.forEach((d) => d.sort(byTime));
+  uncovered.forEach((d) => d.sort(byTime));
+
+  return {
+    dates,
+    uncovered,
+    rows: [...rows.values()].sort((a, b) => a.person.localeCompare(b.person, "it")),
+    orphans,
+  };
 }
 
 /**
