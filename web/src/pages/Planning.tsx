@@ -105,6 +105,7 @@ import {
   type ReassignTarget,
 } from "../shifts/dragContext";
 import { DuplicatePeriodDialog } from "../shifts/DuplicatePeriodDialog";
+import { SaveWeekTemplateDialog } from "../shifts/SaveWeekTemplateDialog";
 import { PublishDialog } from "../shifts/PublishDialog";
 import { RecordPastShiftDialog } from "../shifts/RecordPastShiftDialog";
 import {
@@ -241,6 +242,7 @@ export function PlanningPage() {
     personIds?: string[];
   } | null>(null);
   const [duplicating, setDuplicating] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [publishing, setPublishing] = useState(false);
   /** «Turno già fatto»: aperto dal «+» di un giorno passato. */
   const [recording, setRecording] = useState<{
@@ -758,6 +760,10 @@ export function PlanningPage() {
                         label: isWeekly ? "Duplica la settimana" : "Duplica il mese",
                         onSelect: () => setDuplicating(true),
                       },
+                      // Il modello di settimana (M4): il Copilot lo ripete su richiesta.
+                      ...(isWeekly
+                        ? [{ label: "Salva come modello di settimana", onSelect: () => setSavingTemplate(true) }]
+                        : []),
                     ]
                   : []),
                 { label: "Stampa", onSelect: () => window.print() },
@@ -904,6 +910,15 @@ export function PlanningPage() {
           // le stesse sedi, sennò avviserebbe per turni non copiabili.
           venueIds={scopedIds}
           onClose={() => setDuplicating(false)}
+        />
+      ) : null}
+
+      {savingTemplate ? (
+        <SaveWeekTemplateDialog
+          venues={activeVenueId ? venues.filter((v) => v.id === activeVenueId) : venues}
+          weekStart={weekDays(monday)[0]!}
+          weekLabel={weekLabel(monday)}
+          onClose={() => setSavingTemplate(false)}
         />
       ) : null}
 

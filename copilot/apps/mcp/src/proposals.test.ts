@@ -40,6 +40,15 @@ const templateRows = [
 ];
 
 const LAST_MONDAY = "2026-12-07";
+const ESTATE = "88888888-8888-4888-8888-888888888888";
+const weekTemplateRows = [
+  { id: ESTATE, name: "Estate", shifts: [
+    { weekday: 5, title: "Cena", startTime: "18:00", endTime: "23:00", breakMinutes: 0, requireConfirmation: false,
+      roleTargets: [{ roleId: SALA, count: 1 }, { roleId: "ruolo-archiviato", count: 1 }], positionsTotal: 2 },
+    { weekday: 6, title: "Cena", startTime: "18:00", endTime: "23:00", breakMinutes: 0, requireConfirmation: false,
+      roleTargets: [{ roleId: SALA, count: 1 }], positionsTotal: 1 },
+  ] },
+];
 
 function fake(snap: unknown, weekShifts: unknown[] = [], lastWeek: unknown[] = []) {
   const calls: { path: string; body: unknown }[] = [];
@@ -51,6 +60,7 @@ function fake(snap: unknown, weekShifts: unknown[] = [], lastWeek: unknown[] = [
     if (url.pathname === "/rest/v1/venue_roles") return json([{ id: SALA, name: "Sala" }]);
     if (url.pathname === "/rest/v1/rpc/create_copilot_proposal") return json("prop-1");
     if (url.pathname === "/rest/v1/shift_templates") return json(templateRows);
+    if (url.pathname === "/rest/v1/week_templates") return json(weekTemplateRows);
     // La settimana da preparare o quella da ripetere, secondo il filtro sulla data.
     if (url.pathname === "/rest/v1/shifts") return json(url.searchParams.get("date")?.includes(LAST_MONDAY) ? lastWeek : weekShifts);
     return new Response("not found", { status: 404 });
@@ -204,5 +214,32 @@ describe("propose_schedule", () => {
     await connect(snapshot([]));
     expect((await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: "2026-12-08" })).isError).toBe(true);
     expect((await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: MONDAY })).isError).toBe(true);
+  });
+
+  it("con un modello di settimana: i suoi turni nei giorni giusti della settimana da preparare", async () => {
+    const f = await connect(snapshot([]));
+    const result = await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: ESTATE });
+    expect(result.isError).toBeFalsy();
+    const create = f.calls.find((c) => c.path === "/rest/v1/rpc/create_copilot_proposal");
+    expect(create?.body).toMatchObject({
+      p_payload: {
+        newShifts: [
+          { key: "n1", templateId: null, date: "2026-12-18", title: "Cena", roleTargets: [{ roleId: SALA, count: 1 }] },
+          { key: "n2", date: "2026-12-19" },
+        ],
+      },
+    });
+  });
+
+  it("modello di settimana sconosciuto, o insieme a copyFromWeek: errore", async () => {
+    await connect(snapshot([]));
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: "77777777-7777-4777-8777-777777777777" })).isError).toBe(true);
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: ESTATE, copyFromWeek: LAST_MONDAY })).isError).toBe(true);
+  });
+
+  it("list_week_templates: nome, quanti turni e in quali giorni", async () => {
+    await connect();
+    const result = await client.callTool({ name: "list_week_templates", arguments: { venueId: CENTRO } });
+    expect(result.structuredContent).toMatchObject({ weekTemplates: [{ weekTemplateId: ESTATE, name: "Estate", shifts: 2, days: "ven, sab" }] });
   });
 });

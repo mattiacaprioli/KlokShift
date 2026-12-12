@@ -1826,6 +1826,44 @@ export type Database = {
           },
         ]
       }
+      week_templates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          shifts: Json
+          updated_at: string
+          venue_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          shifts: Json
+          updated_at?: string
+          venue_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          shifts?: Json
+          updated_at?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "week_templates_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_access_periods: {
         Row: {
           created_at: string
@@ -2767,6 +2805,7 @@ export type Database = {
         Returns: undefined
       }
       delete_venue_closure: { Args: { p_closure: string }; Returns: undefined }
+      delete_week_template: { Args: { p_template: string }; Returns: undefined }
       edit_message: {
         Args: { p_content: string; p_message: string }
         Returns: undefined
@@ -3296,6 +3335,10 @@ export type Database = {
         Args: { p_member: string; p_venue?: string }
         Returns: undefined
       }
+      rename_week_template: {
+        Args: { p_name: string; p_template: string }
+        Returns: undefined
+      }
       request_absence: {
         Args: {
           p_end: string
@@ -3385,6 +3428,10 @@ export type Database = {
           p_start: string
           p_venue: string
         }
+        Returns: string
+      }
+      save_week_template: {
+        Args: { p_name: string; p_venue: string; p_week_start: string }
         Returns: string
       }
       set_absence_hour_credit: {
