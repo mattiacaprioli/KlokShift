@@ -99,7 +99,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
       />
 
       <p className="mb-6 text-sm text-t2">
-        {view.newShifts > 0 ? `${view.newShifts === 1 ? "1 turno nuovo" : `${view.newShifts} turni nuovi`} dai modelli · ` : ""}
+        {view.newShifts > 0 ? `${view.newShifts === 1 ? "1 turno nuovo" : `${view.newShifts} turni nuovi`} · ` : ""}
         {view.covered === 1 ? "1 posto coperto" : `${view.covered} posti coperti`}
         {view.uncoveredPositions > 0 ? ` · ${view.uncoveredPositions} ancora scoperti` : ""}
         {view.warnings > 0 ? ` · ${view.warnings === 1 ? "1 avviso" : `${view.warnings} avvisi`} da guardare` : ""}

@@ -39,7 +39,9 @@ const templateRows = [
     require_confirmation: false, role_targets: [{ role_id: SALA, count: 1 }, { role_id: "ruolo-archiviato", count: 1 }] },
 ];
 
-function fake(snap: unknown, weekShifts: unknown[] = []) {
+const LAST_MONDAY = "2026-12-07";
+
+function fake(snap: unknown, weekShifts: unknown[] = [], lastWeek: unknown[] = []) {
   const calls: { path: string; body: unknown }[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -49,7 +51,8 @@ function fake(snap: unknown, weekShifts: unknown[] = []) {
     if (url.pathname === "/rest/v1/venue_roles") return json([{ id: SALA, name: "Sala" }]);
     if (url.pathname === "/rest/v1/rpc/create_copilot_proposal") return json("prop-1");
     if (url.pathname === "/rest/v1/shift_templates") return json(templateRows);
-    if (url.pathname === "/rest/v1/shifts") return json(weekShifts);
+    // La settimana da preparare o quella da ripetere, secondo il filtro sulla data.
+    if (url.pathname === "/rest/v1/shifts") return json(url.searchParams.get("date")?.includes(LAST_MONDAY) ? lastWeek : weekShifts);
     return new Response("not found", { status: 404 });
   };
   const supabase = createUserClient({ url: "https://test.supabase.co", publishableKey: "pk", fetch: fetch as typeof globalThis.fetch }, "t");
@@ -61,8 +64,8 @@ function json(body: unknown) {
 }
 
 let client: Client;
-async function connect(snap: unknown = snapshot(), weekShifts: unknown[] = []) {
-  const f = fake(snap, weekShifts);
+async function connect(snap: unknown = snapshot(), weekShifts: unknown[] = [], lastWeek: unknown[] = []) {
+  const f = fake(snap, weekShifts, lastWeek);
   const server = buildServer({ userId: "user-anna", token: "t" }, f.supabase);
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "1.0.0" });
@@ -169,5 +172,37 @@ describe("propose_schedule", () => {
     expect(result.structuredContent).toMatchObject({
       templates: [{ templateId: PRANZO, name: "Pranzo", startTime: "11:00", endTime: "15:00", positions: [{ role: "Sala", count: 1 }] }],
     });
+  });
+
+  it("come la settimana scorsa: stessi turni sette giorni dopo, persone scelte da capo", async () => {
+    const last = [
+      { date: "2026-12-08", title: "Cena", start_time: "18:00:00", end_time: "23:00:00", break_minutes: 30,
+        require_confirmation: false, positions_total: 1, requirements: [{ role_id: SALA, count: 1 }, { role_id: "ruolo-archiviato", count: 1 }] },
+    ];
+    const f = await connect(snapshot([]), [], last);
+    const result = await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: LAST_MONDAY });
+    expect(result.isError).toBeFalsy();
+
+    const create = f.calls.find((c) => c.path === "/rest/v1/rpc/create_copilot_proposal");
+    expect(create?.body).toMatchObject({
+      p_payload: {
+        newShifts: [{ key: "n1", templateId: null, date: "2026-12-15", title: "Cena", breakMinutes: 30, roleTargets: [{ roleId: SALA, count: 1 }] }],
+        assignments: [{ shiftKey: "n1", venueMemberId: "vm-emma", roleId: SALA }],
+      },
+    });
+    expect(result.structuredContent).toMatchObject({ newShifts: 1, covered: 1 });
+  });
+
+  it("come una settimana vuota: lo dice e non crea niente", async () => {
+    const f = await connect(snapshot([]), [], []);
+    const result = await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: LAST_MONDAY });
+    expect(result.structuredContent).toMatchObject({ proposalId: null });
+    expect(f.calls.some((c) => c.path.includes("create_copilot_proposal"))).toBe(false);
+  });
+
+  it("copyFromWeek: un lunedì, e non la settimana stessa", async () => {
+    await connect(snapshot([]));
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: "2026-12-08" })).isError).toBe(true);
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, copyFromWeek: MONDAY })).isError).toBe(true);
   });
 });

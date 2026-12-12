@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planWeek } from "./plan.js";
 import type { PlanningSnapshot } from "./snapshot.js";
-import { expandTemplates, type ShiftTemplate, UnknownTemplateError } from "./templates.js";
+import { expandTemplates, newShiftsFor, type ShiftTemplate, type SourceShift, UnknownTemplateError } from "./templates.js";
 
 const WEEK = "2026-12-14"; // lunedì
 
@@ -80,5 +80,73 @@ describe("expandTemplates", () => {
     const plan = planWeek(snapshot);
     expect(plan.assignments).toEqual([expect.objectContaining({ shiftId: "n1", venueMemberId: "vm-emma", roleId: "r-sala" })]);
     expect(plan.uncovered).toEqual([expect.objectContaining({ shiftId: "n1", roleId: "r-sala", missing: 1 })]);
+  });
+});
+
+describe("newShiftsFor: come un'altra settimana", () => {
+  const LAST = "2026-12-07";
+  const cena = (date: string, over: Partial<SourceShift> = {}): SourceShift => ({
+    date,
+    title: "Cena",
+    startTime: "18:00",
+    endTime: "23:00",
+    breakMinutes: 30,
+    requireConfirmation: false,
+    roleTargets: [{ roleId: "r-sala", count: 2 }],
+    positionsTotal: 2,
+    ...over,
+  });
+
+  it("stessi turni, stesso giorno della settimana, sette giorni dopo", () => {
+    const out = newShiftsFor({
+      weekStart: WEEK,
+      closedDates: [],
+      existing: [],
+      copyFrom: { weekStart: LAST, shifts: [cena("2026-12-12"), cena("2026-12-08", { title: "Pranzo", startTime: "11:00", endTime: "15:00" })] },
+    });
+    expect(out.newShifts.map((s) => [s.key, s.date, s.title, s.templateId, s.breakMinutes])).toEqual([
+      ["n1", "2026-12-15", "Pranzo", null, 30],
+      ["n2", "2026-12-19", "Cena", null, 30],
+    ]);
+    expect(out.planningShifts[1]).toMatchObject({ positionsTotal: 2, requirements: [{ roleId: "r-sala", count: 2 }] });
+  });
+
+  it("un turno senza ruoli tiene i suoi posti", () => {
+    const out = newShiftsFor({
+      weekStart: WEEK,
+      closedDates: [],
+      existing: [],
+      copyFrom: { weekStart: LAST, shifts: [cena("2026-12-08", { roleTargets: [], positionsTotal: 3 })] },
+    });
+    expect(out.newShifts[0]).toMatchObject({ positionsTotal: 3, roleTargets: [] });
+  });
+
+  it("salta i giorni chiusi, i turni già presenti e quelli fuori dalla settimana di origine", () => {
+    const out = newShiftsFor({
+      weekStart: WEEK,
+      closedDates: ["2026-12-15"],
+      existing: [{ date: "2026-12-16", startTime: "18:00", endTime: "23:00", title: "Cena" }],
+      copyFrom: { weekStart: LAST, shifts: [cena("2026-12-08"), cena("2026-12-09"), cena("2026-12-10"), cena("2026-12-14")] },
+    });
+    expect(out.newShifts.map((s) => s.date)).toEqual(["2026-12-17"]);
+    expect(out.skipped.map((s) => [s.date, s.reason])).toEqual([
+      ["2026-12-15", "La sede è chiusa quel giorno."],
+      ["2026-12-16", "C'è già un turno uguale quel giorno."],
+    ]);
+  });
+
+  it("modelli e copia insieme: chiavi uniche, niente doppioni fra le due", () => {
+    const out = newShiftsFor({
+      weekStart: WEEK,
+      closedDates: [],
+      existing: [],
+      templates: { available: [pranzo], plan: [{ templateId: "t-pranzo", days: [2] }] },
+      copyFrom: { weekStart: LAST, shifts: [cena("2026-12-08", { title: "Pranzo", startTime: "11:00", endTime: "15:00" }), cena("2026-12-09")] },
+    });
+    expect(out.newShifts.map((s) => [s.key, s.date, s.title])).toEqual([
+      ["n1", "2026-12-15", "Pranzo"],
+      ["n2", "2026-12-16", "Cena"],
+    ]);
+    expect(out.skipped).toHaveLength(1);
   });
 });

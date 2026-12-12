@@ -72,6 +72,7 @@ describe("dateRanges", () => {
   it("settimane da lunedì a domenica, anche di domenica", () => {
     expect(dateRanges("2026-12-13").thisWeek).toEqual({ from: "2026-12-07", to: "2026-12-13" });
     expect(dateRanges("2026-12-13").nextWeek).toEqual({ from: "2026-12-14", to: "2026-12-20" });
+    expect(dateRanges("2026-12-13").lastWeek).toEqual({ from: "2026-11-30", to: "2026-12-06" });
   });
 
   it("mesi a cavallo dell'anno", () => {

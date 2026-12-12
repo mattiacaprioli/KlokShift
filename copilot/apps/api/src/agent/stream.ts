@@ -44,6 +44,66 @@ export function proposalEventOf(content: unknown): SseEvent | null {
   }
 }
 
+interface ProposalResult {
+  proposalId?: unknown;
+  weekStart?: string;
+  newShifts?: number;
+  covered?: number;
+  uncoveredPositions?: number;
+  warnings?: number;
+  skipped?: string[];
+  uncovered?: { role: string | null; missing: number; reason: string }[];
+}
+
+const DAY_MS = 86_400_000;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * La risposta alla bozza creata, scritta dal codice e non dal modello. Dopo la bozza un
+ * modello piccolo continuava: altre chiamate (un «modello barman» inventato), id, elenchi
+ * lunghissimi, perfino il testo di un rifiuto girato al manager. I numeri sono già tutti
+ * nel risultato dello strumento: qui diventano poche righe, sempre uguali e sempre vere.
+ */
+export function proposalReplyOf(content: unknown): string | null {
+  if (typeof content !== "string") return null;
+  let data: ProposalResult;
+  try {
+    data = JSON.parse(content) as ProposalResult;
+  } catch {
+    return null;
+  }
+  if (typeof data.proposalId !== "string") return null;
+
+  const lines: string[] = [];
+  if (data.weekStart) {
+    const end = new Date(Date.parse(`${data.weekStart}T00:00:00Z`) + 6 * DAY_MS).toISOString().slice(0, 10);
+    lines.push(`Ho preparato la bozza dei turni dal ${data.weekStart} al ${end}.`, "");
+  } else {
+    lines.push("Ho preparato la bozza dei turni.", "");
+  }
+  if (data.newShifts) lines.push(`- **Turni nuovi**: ${data.newShifts}, nascono in bozza quando approvi`);
+  lines.push(`- **Posti coperti**: ${data.covered ?? 0}`);
+
+  // Posti scoperti raggruppati per ruolo e motivo: «5 da Barman: nessuno ha il ruolo».
+  const groups = new Map<string, { role: string | null; reason: string; missing: number }>();
+  for (const u of data.uncovered ?? []) {
+    const key = `${u.role ?? ""}|${u.reason}`;
+    const g = groups.get(key) ?? { role: u.role, reason: u.reason, missing: 0 };
+    g.missing += u.missing;
+    groups.set(key, g);
+  }
+  if ((data.uncoveredPositions ?? 0) > 0) {
+    lines.push(`- **Posti scoperti**: ${data.uncoveredPositions}`);
+    for (const g of [...groups.values()].sort((a, b) => b.missing - a.missing).slice(0, 3)) {
+      lines.push(`- ${plural(g.missing, "posto", "posti")}${g.role ? ` da ${g.role}` : ""}: ${g.reason.charAt(0).toLowerCase()}${g.reason.slice(1)}`);
+    }
+  }
+  if (data.warnings) lines.push(`- **Avvisi da controllare**: ${data.warnings}`);
+  for (const skipped of data.skipped ?? []) lines.push(`- Saltato: ${skipped}`);
+  lines.push("", "I turni non cambiano finché non la approvi: aprila qui sotto, togli quello che non ti convince e approva.");
+  return lines.join("\n");
+}
+
 /**
  * Il messaggio che il limite dei tool inietta (langchain, toolCallLimit). Solo questo vuol dire
  * «troppe ricerche»: uno strumento che rifiuta (giorni inventati, permesso mancante) è un
@@ -179,10 +239,17 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
           for (const m of messages) {
             if (!ToolMessage.isInstance(m)) continue;
             yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
-            // La bozza creata: la dashboard ci appoggia il riquadro per approvarla.
+            // La bozza creata: la dashboard ci appoggia il riquadro per approvarla, la risposta
+            // la scrive il codice e il turno finisce qui (il modello non aggiunge altro).
             if (m.name === PROPOSE_TOOL && m.status !== "error") {
               const proposal = proposalEventOf(m.content);
-              if (proposal) yield proposal;
+              const reply = proposalReplyOf(m.content);
+              if (proposal && reply) {
+                yield proposal;
+                yield { type: "token", text: polishAnswer(reply, deps.now?.() ?? new Date()) };
+                yield { type: "done" };
+                return; // chiude lo stream dell'agente: niente altre chiamate
+              }
             }
           }
         } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some(isToolLimitMessage)) {

@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ERRORS, isUngroundedAnswer, proposalEventOf, streamCopilotReply } from "./stream.js";
+import { ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -89,6 +89,34 @@ describe("streamCopilotReply", () => {
     expect(events.at(-1)).toEqual({ type: "done" });
   });
 
+  it("bozza creata: riquadro, risposta scritta dal codice, e il turno finisce lì", async () => {
+    const calls: string[] = [];
+    const result = { proposalId: "p-1", weekStart: "2026-12-21", newShifts: 10, covered: 10, uncoveredPositions: 5, uncovered: [] };
+    const propose = tool(
+      async () => {
+        calls.push("propose");
+        return JSON.stringify(result);
+      },
+      { name: "klokshift_propose_schedule", description: "Bozza", schema: z.object({ copyFromWeek: z.string() }) },
+    );
+    const openTools = async () => ({ tools: [listVenues, propose], close: async () => {} });
+    // Dopo la bozza il modello vorrebbe continuare: non deve succedere.
+    const model = new FakeToolCallingModel({
+      toolCalls: [
+        [{ name: "klokshift_propose_schedule", args: { copyFromWeek: "2026-12-14" }, id: "c1" }],
+        [{ name: "klokshift_propose_schedule", args: { copyFromWeek: "2026-12-14" }, id: "c2" }],
+        [],
+      ],
+    });
+
+    const events = await collect(streamCopilotReply({ ...input, text: "Come la settimana prima" }, { model, openTools }));
+
+    expect(calls).toEqual(["propose"]);
+    expect(events.map((e) => e.type).slice(-3)).toEqual(["proposal", "token", "done"]);
+    const text = events.find((e) => e.type === "token");
+    expect(text).toMatchObject({ text: expect.stringContaining("dal 21 dicembre al 27 dicembre") });
+  });
+
   it("una risposta sui dati senza nessuno strumento non passa: al suo posto un errore", async () => {
     const { state, openTools } = fakeTools();
     // Il modello finto risponde subito, senza tool: ripete prompt e domanda (che parlano di turni).
@@ -142,5 +170,35 @@ describe("proposalEventOf", () => {
   it("niente evento se non c'è una bozza", () => {
     expect(proposalEventOf(JSON.stringify({ proposalId: null, message: "Niente da riempire" }))).toBeNull();
     expect(proposalEventOf("non json")).toBeNull();
+  });
+});
+
+describe("proposalReplyOf", () => {
+  it("poche righe con i numeri veri, posti scoperti raggruppati, giorni saltati", () => {
+    const text = proposalReplyOf(
+      JSON.stringify({
+        proposalId: "p-1",
+        weekStart: "2026-12-21",
+        newShifts: 10,
+        covered: 10,
+        uncoveredPositions: 5,
+        warnings: 0,
+        skipped: ["Cena di sabato 26 dicembre: La sede è chiusa quel giorno."],
+        uncovered: [
+          { role: "Barman", missing: 1, reason: "Nessuno nel team della sede ha questo ruolo." },
+          { role: "Barman", missing: 4, reason: "Nessuno nel team della sede ha questo ruolo." },
+        ],
+      }),
+    )!;
+    expect(text).toContain("dal 2026-12-21 al 2026-12-27");
+    expect(text).toContain("- **Turni nuovi**: 10");
+    expect(text).toContain("- 5 posti da Barman: nessuno nel team della sede ha questo ruolo.");
+    expect(text).toContain("- Saltato: Cena di sabato 26 dicembre");
+    expect(text).not.toContain("Avvisi");
+    expect(text).not.toContain("p-1");
+  });
+
+  it("senza bozza non c'è risposta da scrivere", () => {
+    expect(proposalReplyOf(JSON.stringify({ proposalId: null, message: "Niente" }))).toBeNull();
   });
 });
