@@ -154,6 +154,30 @@ async function readWeekTemplates(supabase: SupabaseClient, venueId: string): Pro
   return data as WeekTemplateRow[];
 }
 
+/** Per confrontare i nomi: minuscole, senza accenti, virgolette e spazi in più. */
+const normalizeName = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[«»"'“”]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/**
+ * Il modello di settimana chiesto dal manager: per id oppure per nome («Settimana normale»).
+ * Il modello linguistico copia male gli UUID, il nome detto dal manager invece è affidabile.
+ */
+export function findWeekTemplate<T extends { id: string; name: string }>(templates: readonly T[], ref: string): T | undefined {
+  const byId = templates.find((t) => t.id === ref.trim());
+  if (byId) return byId;
+  const wanted = normalizeName(ref).replace(/^(il |la )?(modello )?(di settimana )?/, "");
+  const exact = templates.filter((t) => normalizeName(t.name) === wanted);
+  if (exact.length === 1) return exact[0];
+  const partial = templates.filter((t) => normalizeName(t.name).includes(wanted) || wanted.includes(normalizeName(t.name)));
+  return partial.length === 1 ? partial[0] : undefined;
+}
+
 const WEEKDAY_SHORT = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 
 /** Un modello di settimana come «settimana di origine» con le date della settimana da preparare. */
@@ -215,7 +239,6 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
         const templates = await readWeekTemplates(supabase, venueId);
         return ok({
           weekTemplates: templates.map((t) => ({
-            weekTemplateId: t.id,
             name: t.name,
             shifts: t.shifts.length,
             days: [...new Set(t.shifts.map((s) => s.weekday))].sort().map((d) => WEEKDAY_SHORT[d - 1]).join(", "),
@@ -223,7 +246,7 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
           note:
             templates.length === 0
               ? "La sede non ha modelli di settimana: si salvano dalla dashboard, in Turni."
-              : "Per usarne uno: propose_schedule con weekTemplateId.",
+              : "Per usarne uno: propose_schedule con weekTemplate = il nome del modello.",
         });
       }),
   );
@@ -232,7 +255,7 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
     "propose_schedule",
     {
       description:
-        "Prepara una BOZZA dei turni di una settimana per una sede: riempie i posti scoperti dei turni in bozza; con `templates` crea anche i turni dai modelli nei giorni indicati; con `copyFromWeek` ripete i turni di un'altra settimana; con `weekTemplateId` quelli di un modello di settimana (stessi turni, persone scelte da capo). Rispetta le regole della sede, assenze e altri turni. Non cambia i turni: la bozza va approvata dal manager nella dashboard. weekStart è il lunedì della settimana da preparare (AAAA-MM-GG). In `templates` metti solo i giorni che il manager ha detto: se non li ha detti, chiediglieli prima.",
+        "Prepara una BOZZA dei turni di una settimana per una sede: riempie i posti scoperti dei turni in bozza; con `templates` crea anche i turni dai modelli nei giorni indicati; con `copyFromWeek` ripete i turni di un'altra settimana; con `weekTemplate` quelli di un modello di settimana (stessi turni, persone scelte da capo). Rispetta le regole della sede, assenze e altri turni. Non cambia i turni: la bozza va approvata dal manager nella dashboard. weekStart è il lunedì della settimana da preparare (AAAA-MM-GG). In `templates` metti solo i giorni che il manager ha detto: se non li ha detti, chiediglieli prima.",
       inputSchema: {
         venueId: z.uuid(),
         weekStart: isoDate,
@@ -249,21 +272,22 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
         copyFromWeek: isoDate
           .optional()
           .describe("Il lunedì di un'altra settimana da ripetere («come questa», «come la scorsa»), solo se il manager l'ha chiesto."),
-        weekTemplateId: z
-          .uuid()
+        weekTemplate: z
+          .string()
+          .min(1)
           .optional()
-          .describe("Un modello di settimana da usare (da list_week_templates), solo se il manager l'ha chiesto."),
+          .describe("Il NOME del modello di settimana da usare, come l'ha detto il manager (es. «Settimana normale»), solo se il manager l'ha chiesto."),
       },
       // Scrive solo una bozza (ai_proposals), mai i turni: non è di sola lettura ma non è distruttivo.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    ({ venueId, weekStart, templates: chosen, copyFromWeek, weekTemplateId }) =>
+    ({ venueId, weekStart, templates: chosen, copyFromWeek, weekTemplate }) =>
       safely(async () => {
         const isMonday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1;
         if (!isMonday(weekStart)) return fail("weekStart deve essere un lunedì.");
         if (copyFromWeek && !isMonday(copyFromWeek)) return fail("copyFromWeek deve essere il lunedì della settimana da ripetere.");
         if (copyFromWeek === weekStart) return fail("copyFromWeek è la stessa settimana da preparare: indica un'altra settimana.");
-        if (copyFromWeek && weekTemplateId) return fail("Usa copyFromWeek oppure weekTemplateId, non tutti e due.");
+        if (copyFromWeek && weekTemplate) return fail("Usa copyFromWeek oppure weekTemplate, non tutti e due.");
         if (!(await canPlan(venueId))) return fail(NO_VENUE_ACCESS);
 
         const { data: snapshot, error } = await supabase.rpc("copilot_planning_snapshot", { p_venue: venueId, p_week_start: weekStart });
@@ -277,7 +301,7 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
         // Turni nuovi: dai modelli (nei giorni detti dal manager) e/o da un'altra settimana.
         let newShifts: NewShift[] = [];
         let skipped: SkippedDay[] = [];
-        if (chosen?.length || copyFromWeek || weekTemplateId) {
+        if (chosen?.length || copyFromWeek || weekTemplate) {
           let templates: ShiftTemplate[] = [];
           if (chosen?.length) {
             templates = await readTemplates(supabase, venueId, roleNames);
@@ -292,9 +316,16 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
             if (source.length === 0) {
               return ok({ proposalId: null, message: "Nella settimana da ripetere non ci sono turni: non c'è niente da copiare." });
             }
-          } else if (weekTemplateId) {
-            const template = (await readWeekTemplates(supabase, venueId)).find((t) => t.id === weekTemplateId);
-            if (!template) return fail("Il modello di settimana indicato non esiste in questa sede: rileggili con list_week_templates.");
+          } else if (weekTemplate) {
+            const all = await readWeekTemplates(supabase, venueId);
+            const template = findWeekTemplate(all, weekTemplate);
+            if (!template) {
+              return fail(
+                all.length === 0
+                  ? "La sede non ha modelli di settimana. Dillo al manager: si salvano dalla dashboard, in Turni."
+                  : `Non c'è un modello di settimana «${weekTemplate}». Quelli della sede sono: ${all.map((t) => `«${t.name}»`).join(", ")}. Chiedi al manager quale usare.`,
+              );
+            }
             source = weekTemplateShifts(template, weekStart, roleNames);
           }
           const expanded = newShiftsFor({
@@ -315,7 +346,7 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
           return ok({
             proposalId: null,
             skipped: skipped.map(skippedForModel),
-            message: chosen?.length || copyFromWeek || weekTemplateId
+            message: chosen?.length || copyFromWeek || weekTemplate
               ? "Nessun turno da creare: i giorni sono chiusi o hanno già quei turni."
               : "In quella settimana non ci sono turni in bozza da riempire. Si possono creare dai modelli della sede (list_shift_templates), chiedendo al manager in quali giorni.",
           });

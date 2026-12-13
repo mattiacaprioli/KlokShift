@@ -2,6 +2,7 @@ import { createUserClient } from "@copilot/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
+import { findWeekTemplate } from "./proposals.js";
 import { buildServer } from "./server.js";
 
 const CENTRO = "11111111-1111-4111-8111-111111111111";
@@ -218,7 +219,7 @@ describe("propose_schedule", () => {
 
   it("con un modello di settimana: i suoi turni nei giorni giusti della settimana da preparare", async () => {
     const f = await connect(snapshot([]));
-    const result = await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: ESTATE });
+    const result = await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplate: "estate" });
     expect(result.isError).toBeFalsy();
     const create = f.calls.find((c) => c.path === "/rest/v1/rpc/create_copilot_proposal");
     expect(create?.body).toMatchObject({
@@ -233,13 +234,32 @@ describe("propose_schedule", () => {
 
   it("modello di settimana sconosciuto, o insieme a copyFromWeek: errore", async () => {
     await connect(snapshot([]));
-    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: "77777777-7777-4777-8777-777777777777" })).isError).toBe(true);
-    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplateId: ESTATE, copyFromWeek: LAST_MONDAY })).isError).toBe(true);
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplate: "Inverno" })).isError).toBe(true);
+    expect((await call({ venueId: CENTRO, weekStart: MONDAY, weekTemplate: ESTATE, copyFromWeek: LAST_MONDAY })).isError).toBe(true);
   });
 
   it("list_week_templates: nome, quanti turni e in quali giorni", async () => {
     await connect();
     const result = await client.callTool({ name: "list_week_templates", arguments: { venueId: CENTRO } });
-    expect(result.structuredContent).toMatchObject({ weekTemplates: [{ weekTemplateId: ESTATE, name: "Estate", shifts: 2, days: "ven, sab" }] });
+    expect(result.structuredContent).toMatchObject({ weekTemplates: [{ name: "Estate", shifts: 2, days: "ven, sab" }] });
+  });
+});
+
+describe("findWeekTemplate", () => {
+  const list = [
+    { id: "a", name: "Settimana normale" },
+    { id: "b", name: "Estate" },
+    { id: "c", name: "Estate piena" },
+  ];
+  it.each([
+    ["a", "a"],
+    ["settimana normale", "a"],
+    ["il modello «Settimana Normale»", "a"],
+    ["normale", "a"],
+    ["ESTATE", "b"],
+  ])("%s → %s", (ref, id) => expect(findWeekTemplate(list, ref)?.id).toBe(id));
+  it("nome che non c'è o ambiguo: nessuno", () => {
+    expect(findWeekTemplate(list, "Inverno")).toBeUndefined();
+    expect(findWeekTemplate(list, "est")).toBeUndefined();
   });
 });

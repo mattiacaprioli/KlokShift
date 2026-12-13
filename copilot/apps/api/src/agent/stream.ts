@@ -197,6 +197,8 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date(), { venueId: input.venueId }),
       logToolCall: (entry) => log({ ...entry, conversationId: input.conversationId }),
       userTexts: [...input.history.filter((m) => m.role === "user").map((m) => m.content), input.text],
+      venueId: input.venueId,
+      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(deps.now?.() ?? new Date()),
     });
     const stream = await agent.stream(
       {
