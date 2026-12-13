@@ -120,7 +120,8 @@ Il workspace arriva dal token, mai dagli argomenti. Nessun tool scrive turni o a
 | `list_shift_templates` | `venueId` — modelli di turno: nome, orari, posti per ruolo | `can_shifts` | No |
 | `list_week_templates` | `venueId` — modelli di settimana: nome, quanti turni, in quali giorni | `can_shifts` | No |
 | `propose_schedule` | `venueId`, `weekStart`, `templates?` (modelli + giorni), `copyFromWeek?`, `weekTemplate?` (**nome** del modello) | `can_shifts` | Solo bozza |
-| `find_replacements`, `propose_assignment` | US-09, non ancora fatti | `can_shifts` | Solo bozza |
+| `change_proposal` | `venueId`, `weekStart?` (una data della settimana; senza, l'ultima bozza), `changes[]`: `person`, `day`, `shift?`, `replace?`, `remove?` — nomi e giorni come li scrive il manager | `can_shifts` | Solo bozza (nuova versione) |
+| `find_replacements` | US-09, non ancora fatto | `can_shifts` | No |
 
 `propose_schedule` e il pulsante in Turni usano la stessa funzione, `prepareWeek` in `packages/db`: stessa bozza per le due strade.
 
@@ -251,7 +252,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 ### ADR-013 · Il codice corregge quello che il modello copia male
 
 - **In parole semplici:** `qwen3:8b` sbaglia le cose da copiare (UUID, anni). Invece di sperare nel prompt, il codice sistema gli argomenti prima che lo strumento parta.
-- **Decisione:** middleware dell'agente: `conversationVenue` (un `venueId` vuoto o inventato diventa la sede della conversazione, a meno che non venga da `list_venues`), `upcomingWeek` (la settimana da preparare va al suo lunedì e mai nel passato: «4 gennaio» scritto a dicembre è l'anno dopo), `templateDaysGuard` (giorni dei modelli solo se detti dal manager). Il modello di settimana si indica per **nome**, non per id.
+- **Decisione:** middleware dell'agente: `conversationVenue` (un `venueId` vuoto o inventato diventa la sede della conversazione, a meno che non venga da `list_venues`), `upcomingWeek` (la settimana da preparare va al suo lunedì e mai nel passato: «4 gennaio» scritto a dicembre è l'anno dopo), `templateDaysGuard` (giorni dei modelli solo se detti dal manager), `spokenShiftGuard` (in `change_proposal` il turno vale solo se il manager l'ha scritto: da «l'11 gennaio» il modello ricavava «11:00»); senza settimana, quella della data scritta dal manager. Il modello di settimana si indica per **nome**, non per id.
 - **Test:** `venue.test.ts`, `weeks.test.ts`, `findWeekTemplate` in `prepare.test.ts`.
 
 ## 13. Ambienti
@@ -270,7 +271,7 @@ Su AWS: ECS Fargate, Secrets Manager (niente Redis: la routine è scartata, ADR-
 | --- | --- | --- |
 | Unit | Regole R1–R11 e casi limite (mezzanotte, assenze parziali, chiusure annuali, riposo 0) | Ogni PR |
 | Isolamento | Ogni tool MCP: azienda A non vede B; `scope = selected` non vede altre sedi | Ogni PR |
-| Server MCP | Schemi dei 9 tool, errori come `isError` | Ogni PR |
+| Server MCP | Schemi dei 10 tool, errori come `isError` | Ogni PR |
 | Agente | Scelta dei tool, limiti, "servizio non disponibile" con modello finto | Ogni PR |
 | Eval | 10+ settimane: 0 violazioni R1–R9, % posti coperti, distanza dalle ore da contratto; 30 domande con risposta attesa | Prima di ogni rilascio |
 | End-to-end | Bozza → apri → approva → assegnazioni nel calendario (Playwright, staging) | Prima di ogni rilascio |

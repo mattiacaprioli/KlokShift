@@ -2,7 +2,7 @@ import { tool } from "@langchain/core/tools";
 import { AIMessage, createAgent, createMiddleware, FakeToolCallingModel, ToolMessage } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createCopilotAgent, MAX_TOOL_CALLS, toolResultToText } from "./agent.js";
+import { createCopilotAgent, MAX_TOOL_CALLS, shiftWasSaid, toolResultToText } from "./agent.js";
 
 // Un tool finto con lo stesso nome che avrà quello vero (prefisso "klokshift_" dall'adapter MCP).
 const calls: string[] = [];
@@ -141,4 +141,15 @@ describe("toolResultToText", () => {
 
     expect(seen).toBe("prima parte\n\nseconda parte");
   });
+});
+
+describe("shiftWasSaid", () => {
+  it.each([
+    ["Pranzo", "metti Carlo al pranzo di lunedì", true],
+    ["11:00", "nella bozza dell'11 gennaio metti Carlo lunedì", false],
+    ["11:00", "metti Carlo lunedì alle 11", true],
+    ["09:00", "il turno delle 9 di lunedì", true],
+    ["18:30", "turno 18.30", true],
+    ["Cena", "metti Carlo lunedì", false],
+  ])("%s in «%s» → %s", (shift, text, expected) => expect(shiftWasSaid(shift, text)).toBe(expected));
 });

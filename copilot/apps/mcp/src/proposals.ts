@@ -1,10 +1,13 @@
 import {
+  ChangeError,
+  changeProposal,
   getManagedVenues,
   prepareWeek,
   PrepareError,
   readRoleNames,
   readTemplates,
   readWeekTemplates,
+  type ChangeErrorCode,
   type NothingReason,
   type PrepareErrorCode,
   type PrepareWeekResult,
@@ -60,6 +63,28 @@ const NOTHING: Record<NothingReason, string> = {
   no_draft_shifts:
     "In quella settimana non ci sono turni in bozza da riempire. Si possono creare dai modelli della sede (list_shift_templates), chiedendo al manager in quali giorni.",
   all_covered: "I turni in bozza di quella settimana sono già tutti coperti.",
+};
+
+/** Gli errori di change_proposal: cosa dire o chiedere al manager. */
+const CHANGE_ERRORS: Record<ChangeErrorCode, (details: string[]) => string> = {
+  no_changes: () => "Indica almeno una modifica in changes.",
+  week_start_not_monday: () => "weekStart deve essere il lunedì della settimana della bozza.",
+  not_allowed: () => NO_VENUE_ACCESS,
+  no_pending_proposal: () =>
+    "Per quella settimana non c'è una bozza da decidere. Se il manager vuole, preparane una con propose_schedule.",
+  unknown_day: ([day]) => `Il giorno «${day}» non è nella settimana della bozza: chiedi al manager quale giorno intende.`,
+  unknown_person: ([said, ...names]) =>
+    `Nel team della sede non c'è «${said}». Le persone sono: ${names.join(", ")}. Chiedi al manager chi intende.`,
+  ambiguous_person: (names) => `Più persone corrispondono: ${names.join(", ")}. Chiedi al manager quale.`,
+  not_in_proposal: ([who]) =>
+    `${who} non è nella bozza quel giorno. Le persone già nei turni si cambiano da Turni, nella dashboard.`,
+  which_shift: (shifts) => `Quel giorno ci sono più turni: ${shifts.join("; ")}. Chiedi al manager quale.`,
+  no_open_slot: (shifts) =>
+    shifts.length === 0
+      ? "Quel giorno non ci sono turni nella bozza."
+      : `Quel giorno non c'è un posto libero per il suo ruolo (turni: ${shifts.join("; ")}). Se il manager vuole sostituire qualcuno, chiedigli chi.`,
+  already_there: ([who]) => `${who} è già in quel turno nella bozza.`,
+  rule_violation: (messages) => `Non si può: ${messages.join(" ")} Dillo al manager con queste parole.`,
 };
 
 const DAY_DATE = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -204,6 +229,47 @@ export function registerProposalTools(server: McpServer, supabase: SupabaseClien
           })),
           note: "È una bozza: i turni (anche quelli nuovi) non cambiano finché un manager non la approva nella dashboard.",
         });
+      }),
+  );
+
+  server.registerTool(
+    "change_proposal",
+    {
+      description:
+        "Cambia la bozza da decidere di una settimana, come chiede il manager: mettere una persona in un turno, metterla AL POSTO di un'altra (replace), o toglierla (remove). Metti in `changes` tutte le modifiche del messaggio, con i nomi e i giorni come li ha scritti il manager. Ricontrolla le regole e crea una nuova versione della bozza (tutte le modifiche o nessuna). Non cambia orari o note dei turni: quelli si cambiano in Turni.",
+      inputSchema: {
+        venueId: z.uuid(),
+        weekStart: isoDate
+          .optional()
+          .describe("Una data della settimana della bozza (AAAA-MM-GG), se il manager nomina la settimana o una data; se non la dice, lascialo vuoto: si usa l'ultima bozza."),
+        changes: z
+          .array(
+            z.object({
+              person: z.string().min(1).describe("Chi mettere (o chi togliere con remove), come l'ha scritto il manager."),
+              day: z.string().min(1).describe("Il giorno: «martedì» oppure AAAA-MM-GG."),
+              shift: z.string().min(1).optional().describe("Il turno («Pranzo» o «11:00»), solo se il manager l'ha detto."),
+              replace: z.string().min(1).optional().describe("Chi lascia il posto, se il manager ha detto «al posto di …»."),
+              remove: z.boolean().optional().describe("true per togliere la persona dalla bozza quel giorno."),
+            }),
+          )
+          .min(1)
+          .max(10)
+          .describe("Tutte le modifiche chieste nel messaggio, una per voce."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    (args) =>
+      safely(async () => {
+        try {
+          const result = await changeProposal(supabase, args);
+          return ok({
+            ...result,
+            note: "È una bozza: niente cambia finché un manager non la approva nella dashboard.",
+          });
+        } catch (err) {
+          if (err instanceof ChangeError) return fail(CHANGE_ERRORS[err.code](err.details));
+          throw err;
+        }
       }),
   );
 }

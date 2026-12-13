@@ -48,3 +48,6 @@ export type {
   ProposalSource,
   WeekTemplateRow,
 } from "./prepare.js";
+
+export { ChangeError, changeProposal, dayOfWeek, findPerson } from "./change.js";
+export type { ChangeErrorCode, ChangeProposalInput, ChangeProposalResult, ProposalChange } from "./change.js";

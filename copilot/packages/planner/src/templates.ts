@@ -194,7 +194,14 @@ export function newShiftsFor({ weekStart, closedDates, existing, templates, copy
     newShifts.push({ key: `n${newShifts.length + 1}`, ...c });
   }
 
-  const planningShifts: PlanningShift[] = newShifts.map((s) => ({
+  const planningShifts = newShifts.map(planningShiftOf);
+
+  return { newShifts, planningShifts, skipped };
+}
+
+/** Un turno nuovo della bozza come turno da pianificare: l'id è la sua chiave (n1, n2…). */
+export function planningShiftOf(s: NewShift): PlanningShift {
+  return {
     id: s.key,
     title: s.title,
     date: s.date,
@@ -202,9 +209,7 @@ export function newShiftsFor({ weekStart, closedDates, existing, templates, copy
     positionsTotal: s.positionsTotal,
     requirements: s.roleTargets.map((r) => ({ roleId: r.roleId, count: r.count })),
     assignments: [],
-  }));
-
-  return { newShifts, planningShifts, skipped };
+  };
 }
 
 /** Solo dai modelli (M3b). */

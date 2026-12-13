@@ -1,7 +1,7 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
-import { daysMentioned, weekdayOf, type Weekday } from "./days.js";
+import { daysMentioned, normalize, weekdayOf, type Weekday } from "./days.js";
 import { conversationVenue } from "./venue.js";
 import { upcomingWeek } from "./weeks.js";
 
@@ -111,6 +111,41 @@ export function templateDaysGuard(userTexts: readonly string[]) {
   });
 }
 
+const CHANGE_TOOL = "klokshift_change_proposal";
+
+/** Il turno («Pranzo», «11:00») è stato scritto dal manager? Gli orari valgono anche come «alle 11». */
+export function shiftWasSaid(shift: string, userText: string): boolean {
+  const text = normalize(userText);
+  const said = normalize(shift).trim();
+  if (!said) return false;
+  const time = said.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!time) return text.includes(said);
+  const [, hh, mm] = time;
+  const h = String(Number(hh));
+  return new RegExp(`\\b0?${h}[:.]${mm}\\b|\\b(alle|dalle|delle)\\s+(ore\\s+)?0?${h}\\b`).test(text);
+}
+
+/**
+ * change_proposal: il turno va solo se il manager l'ha detto. Da «la bozza dell'11 gennaio»
+ * il modello ricavava «11:00» e cercava la persona nel turno sbagliato.
+ */
+export function spokenShiftGuard(latestUserText: string) {
+  return createMiddleware({
+    name: "SpokenShiftGuard",
+    wrapToolCall: async (request, handler) => {
+      if (request.toolCall.name !== CHANGE_TOOL) return handler(request);
+      const args = (request.toolCall.args ?? {}) as { changes?: { shift?: unknown }[] };
+      if (!Array.isArray(args.changes)) return handler(request);
+      const changes = args.changes.map((c) => {
+        if (typeof c?.shift !== "string" || shiftWasSaid(c.shift, latestUserText)) return c;
+        const { shift: _dropped, ...rest } = c;
+        return rest;
+      });
+      return handler({ ...request, toolCall: { ...request.toolCall, args: { ...args, changes } } });
+    },
+  });
+}
+
 /** Una bozza per messaggio: dopo la prima, altre chiamate creerebbero solo versioni nuove della stessa. */
 export function oneProposalPerTurn() {
   let done = false;
@@ -155,7 +190,8 @@ export function createCopilotAgent({
     middleware: [
       // Prima di tutto: così anche il log mostra il venueId usato davvero.
       conversationVenue(venueId),
-      upcomingWeek(today),
+      upcomingWeek(today, userTexts.at(-1) ?? ""),
+      spokenShiftGuard(userTexts.at(-1) ?? ""),
       toolCallLogger(logToolCall),
       toolResultToText,
       templateDaysGuard(userTexts),

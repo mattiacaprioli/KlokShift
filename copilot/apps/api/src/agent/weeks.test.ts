@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mondayOf, upcomingWeekStart } from "./weeks.js";
+import { firstDateMentioned, mondayOf, upcomingWeekStart } from "./weeks.js";
 
 const TODAY = "2026-12-13"; // domenica
 
@@ -21,4 +21,15 @@ describe("mondayOf", () => {
     expect(mondayOf("2026-12-13")).toBe("2026-12-07");
     expect(mondayOf("2026-12-14")).toBe("2026-12-14");
   });
+});
+
+describe("firstDateMentioned", () => {
+  it.each([
+    ["Nella bozza dell'11 gennaio metti Carlo lunedì", "2027-01-11"],
+    ["prepara dal 4 al 10 gennaio", "2027-01-04"],
+    ["la settimana del 21 dicembre", "2026-12-21"],
+    ["turni del 14/12", "2026-12-14"],
+    ["metti Carlo lunedì", null],
+    ["il 31 febbraio", null],
+  ])("%s → %s", (text, expected) => expect(firstDateMentioned(text, TODAY)).toBe(expected));
 });

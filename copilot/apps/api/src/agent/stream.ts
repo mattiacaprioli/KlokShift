@@ -24,9 +24,11 @@ const TOOL_LABELS: Record<string, string> = {
   klokshift_propose_schedule: "Preparo la bozza dei turni",
   klokshift_list_shift_templates: "Leggo i modelli di turno",
   klokshift_list_week_templates: "Leggo i modelli di settimana",
+  klokshift_change_proposal: "Cambio la bozza",
 };
 
 const PROPOSE_TOOL = "klokshift_propose_schedule";
+const CHANGE_TOOL = "klokshift_change_proposal";
 
 /** Dal risultato di propose_schedule all'evento `proposal` (null se non ha creato una bozza). */
 export function proposalEventOf(content: unknown): SseEvent | null {
@@ -102,6 +104,24 @@ export function proposalReplyOf(content: unknown): string | null {
   if (data.warnings) lines.push(`- **Avvisi da controllare**: ${data.warnings}`);
   for (const skipped of data.skipped ?? []) lines.push(`- Saltato: ${skipped}`);
   lines.push("", "I turni non cambiano finché non la approvi: aprila qui sotto, togli quello che non ti convince e approva.");
+  return lines.join("\n");
+}
+
+/** La risposta alla bozza cambiata dalla chat: cosa è cambiato, i numeri, gli avvisi. Scritta dal codice. */
+export function changeReplyOf(content: unknown): string | null {
+  if (typeof content !== "string") return null;
+  let data: { proposalId?: unknown; changes?: string[]; covered?: number; uncoveredPositions?: number; warnings?: string[] };
+  try {
+    data = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (typeof data.proposalId !== "string" || !Array.isArray(data.changes)) return null;
+  const lines = ["Ho cambiato la bozza:", "", ...data.changes.map((c) => `- ${c}`), ""];
+  lines.push(`- **Posti coperti**: ${data.covered ?? 0}`);
+  if ((data.uncoveredPositions ?? 0) > 0) lines.push(`- **Posti scoperti**: ${data.uncoveredPositions}`);
+  for (const w of data.warnings ?? []) lines.push(`- **Avviso**: ${w}`);
+  lines.push("", "È una nuova versione della bozza: niente cambia finché non la approvi.");
   return lines.join("\n");
 }
 
@@ -244,9 +264,9 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
             yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
             // La bozza creata: la dashboard ci appoggia il riquadro per approvarla, la risposta
             // la scrive il codice e il turno finisce qui (il modello non aggiunge altro).
-            if (m.name === PROPOSE_TOOL && m.status !== "error") {
+            if ((m.name === PROPOSE_TOOL || m.name === CHANGE_TOOL) && m.status !== "error") {
               const proposal = proposalEventOf(m.content);
-              const reply = proposalReplyOf(m.content);
+              const reply = m.name === CHANGE_TOOL ? changeReplyOf(m.content) : proposalReplyOf(m.content);
               if (proposal && reply) {
                 yield proposal;
                 yield { type: "token", text: polishAnswer(reply, deps.now?.() ?? new Date()) };

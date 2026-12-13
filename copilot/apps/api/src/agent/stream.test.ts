@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply } from "./stream.js";
+import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -200,5 +200,28 @@ describe("proposalReplyOf", () => {
 
   it("senza bozza non c'è risposta da scrivere", () => {
     expect(proposalReplyOf(JSON.stringify({ proposalId: null, message: "Niente" }))).toBeNull();
+  });
+});
+
+describe("changeReplyOf", () => {
+  it("dice cosa è cambiato, i numeri e gli avvisi", () => {
+    const text = changeReplyOf(
+      JSON.stringify({
+        proposalId: "p-2",
+        changes: ["Carlo al posto di Andrea (Sala) · martedì 15 dicembre, Cena 18:00–23:00"],
+        covered: 3,
+        uncoveredPositions: 1,
+        warnings: ["Carlo supera le ore da contratto."],
+      }),
+    );
+    expect(text).toContain("- Carlo al posto di Andrea (Sala) · martedì 15 dicembre, Cena 18:00–23:00");
+    expect(text).toContain("**Posti scoperti**: 1");
+    expect(text).toContain("**Avviso**: Carlo supera le ore da contratto.");
+    expect(text).toMatch(/nuova versione/);
+  });
+
+  it("senza bozza nuova: niente risposta fissa (risponde il modello)", () => {
+    expect(changeReplyOf(JSON.stringify({ proposalId: null }))).toBeNull();
+    expect(changeReplyOf("non json")).toBeNull();
   });
 });
