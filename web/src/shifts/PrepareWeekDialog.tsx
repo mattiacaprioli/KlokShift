@@ -133,7 +133,9 @@ export function PrepareWeekDialog({ api, venues, viewMonday, onClose }: Props) {
             )
           ) : null}
 
-          <p className="text-xs text-t4">Se per questa settimana c'è già una bozza da decidere, la nuova la sostituisce.</p>
+          <p className="text-xs text-t4">
+            Se per questa settimana c&apos;è già una bozza da decidere, la nuova la sostituisce.
+          </p>
 
           {nothing ? <p className="text-sm text-t2">{nothing}</p> : null}
           {prepare.error ? (
