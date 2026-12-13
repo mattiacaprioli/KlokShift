@@ -7,6 +7,8 @@ import {
   buildGrid,
   dayLabel,
   mondayOf,
+  planningLink,
+  uncoveredReasons,
   weekOptions,
   proposalErrorMessage,
   shiftLabel,
@@ -89,5 +91,29 @@ describe("bozze dei turni", () => {
       { value: "2026-12-07", label: "7 – 13 dicembre 2026 (questa)" },
       { value: "2026-11-30", label: "30 novembre – 6 dicembre 2026" },
     ]);
+  });
+});
+
+describe("bozza senza persone", () => {
+  const u = (role: string | null, reason: string) =>
+    ({ shiftId: "s", shift: null, newShift: false, roleId: null, role, missing: 1, reason });
+
+  it("un motivo per riga, con i ruoli, senza ripetizioni", () => {
+    const reasons = uncoveredReasons({
+      uncovered: [
+        u("Barman", "Nessuno nel team della sede ha questo ruolo."),
+        u("Barman", "Nessuno nel team della sede ha questo ruolo."),
+        u("Cuoco", "Nessuno nel team della sede ha questo ruolo."),
+        u(null, "Tutti hanno già un turno in quell'orario."),
+      ],
+    });
+    expect(reasons).toEqual([
+      "Barman, Cuoco: nessuno nel team della sede ha questo ruolo.",
+      "Tutti hanno già un turno in quell'orario.",
+    ]);
+  });
+
+  it("porta alla settimana e alla sede della bozza in Turni", () => {
+    expect(planningLink({ weekStart: "2026-12-14", venueId: "v-1" })).toBe("/planning?giorno=2026-12-14&sede=v-1");
   });
 });

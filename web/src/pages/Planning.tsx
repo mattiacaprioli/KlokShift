@@ -260,6 +260,8 @@ export function PlanningPage() {
   // `?giorno=2026-11-10`: arriva dall'avviso delle bozze in Home, apre il
   // periodo di quel giorno.
   const jumpDay = params.get("giorno");
+  // `?sede=…` insieme a `giorno`: arriva da una bozza del Copilot, apre quella sede.
+  const jumpVenue = params.get("sede");
 
   useEffect(() => {
     try {
@@ -890,6 +892,10 @@ export function PlanningPage() {
         <RunOnMount
           run={() => {
             goToDay(jumpDay);
+            if (jumpVenue && venues.some((v) => v.id === jumpVenue)) {
+              setVenueFilter(jumpVenue);
+              setView((v) => (v === "mese" ? "settimana" : v));
+            }
             setParams({}, { replace: true });
           }}
         />

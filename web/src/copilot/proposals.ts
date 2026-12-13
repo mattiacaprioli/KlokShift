@@ -188,6 +188,24 @@ export function proposalErrorMessage(error: unknown): string {
 }
 
 /** Il lunedì della settimana di `date`, "AAAA-MM-GG" (fuso di Roma). */
+/** La settimana della bozza in Turni, sulla sua sede: lì si modificano orari, note e persone. */
+export function planningLink(view: Pick<ProposalView, "weekStart" | "venueId">): string {
+  return `/planning?giorno=${view.weekStart}&sede=${view.venueId}`;
+}
+
+/** Perché restano posti scoperti, una riga per motivo (con i ruoli), senza ripetizioni. */
+export function uncoveredReasons(view: Pick<ProposalView, "uncovered">): string[] {
+  const byReason = new Map<string, Set<string>>();
+  for (const u of view.uncovered) {
+    const roles = byReason.get(u.reason) ?? new Set<string>();
+    if (u.role) roles.add(u.role);
+    byReason.set(u.reason, roles);
+  }
+  return [...byReason].map(([reason, roles]) => (roles.size > 0 ? `${[...roles].join(", ")}: ${lowerFirst(reason)}` : reason));
+}
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export function mondayOf(date: Date): string {
   const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(date);
   const dow = utc(iso).getUTCDay() || 7; // lunedì = 1 … domenica = 7

@@ -10,10 +10,12 @@ import {
   allIndexes,
   buildGrid,
   conflictsByIndex,
+  planningLink,
   proposalErrorMessage,
   shiftLabel,
   STATUS_LABEL,
   STATUS_TONE,
+  uncoveredReasons,
   weekLabel,
 } from "../copilot/proposals";
 import { useProposal, useProposalDecisions } from "../copilot/useProposals";
@@ -89,6 +91,8 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
   }
 
   const busy = approve.isPending || reject.isPending;
+  // Nessuna persona proposta: si approva solo per creare i turni nuovi (se ci sono).
+  const nobody = view.assignments.length === 0;
 
   const fullGrid = useMemo(() => buildGrid(view), [view]);
   // «Solo chi ha avvisi o conflitti»: con 30 persone restano quelle da guardare.
@@ -112,7 +116,13 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
         subtitle={[venueName && `Sede ${venueName}`, `Settimana ${weekLabel(view.weekStart)}`, view.version > 1 && `versione ${view.version}`]
           .filter(Boolean)
           .join(" · ")}
-        actions={<ButtonLink to="/copilot/bozze">Tutte le bozze</ButtonLink>}
+        actions={
+          <>
+            {/* Orari, note e persone si cambiano in Turni, con l'editor di sempre. */}
+            <ButtonLink to={planningLink(view)}>Apri in Turni</ButtonLink>
+            <ButtonLink to="/copilot/bozze">Tutte le bozze</ButtonLink>
+          </>
+        }
       />
 
       <p className="mb-6 text-sm text-t2">
@@ -122,12 +132,15 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
         {view.warnings > 0 ? ` · ${view.warnings === 1 ? "1 avviso" : `${view.warnings} avvisi`} da guardare` : ""}
       </p>
 
-      {pending ? (
+      {pending && nobody ? (
+        <NobodyNotice view={view} />
+      ) : pending ? (
         <p className="mb-6 max-w-2xl text-sm text-t3">
           Il Copilot ha proposto chi mettere nei turni. Clicca un turno per vedere il perché e, se non ti convince,
           toglierlo; poi approva. Le regole della sede si ricontrollano adesso, sui dati di questo momento, e i turni
           restano in bozza finché non li pubblichi.
-          {view.newShifts > 0 ? " Approvando nascono anche i turni nuovi, tutti, anche quelli senza persone." : ""}
+          {view.newShifts > 0 ? " Approvando nascono anche i turni nuovi, tutti, anche quelli senza persone." : ""} Per
+          cambiare orari o note, o mettere tu una persona, approva e poi apri la settimana in Turni.
         </p>
       ) : (
         <DecisionNotice view={view} />
@@ -171,7 +184,7 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
             if (focused.kind === "assignment" && focused.item) toggle(focused.item.index);
           }}
         />
-      ) : (
+      ) : nobody ? null : (
         <p className="mt-4 text-sm text-t3">Clicca un turno per vedere perché il Copilot ha scelto quella persona.</p>
       )}
 
@@ -208,18 +221,22 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
             ) : (
               <>
                 <p className="mr-auto text-sm text-t3">
-                  {selected.size} di {view.assignments.length} selezionate
+                  {nobody ? "Nessuna persona proposta" : `${selected.size} di ${view.assignments.length} selezionate`}
                 </p>
                 <Button onClick={() => setRejecting(true)} disabled={busy}>
                   Rifiuta…
                 </Button>
-                <Button variant="gold" onClick={onApprove} disabled={busy || selected.size === 0}>
-                  {approve.isPending
-                    ? "Controllo le regole…"
-                    : selected.size === view.assignments.length
-                      ? "Approva tutto"
-                      : `Approva ${selected.size === 1 ? "1 assegnazione" : `${selected.size} assegnazioni`}`}
-                </Button>
+                {nobody && view.newShifts === 0 ? null : (
+                  <Button variant="gold" onClick={onApprove} disabled={busy || (!nobody && selected.size === 0)}>
+                    {approve.isPending
+                      ? "Controllo le regole…"
+                      : nobody
+                        ? `Crea ${view.newShifts === 1 ? "il turno" : `i ${view.newShifts} turni`}`
+                        : selected.size === view.assignments.length
+                          ? "Approva tutto"
+                          : `Approva ${selected.size === 1 ? "1 assegnazione" : `${selected.size} assegnazioni`}`}
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -262,6 +279,7 @@ function DetailPanel({
           {u.missing === 1 ? "manca 1 persona" : `mancano ${u.missing} persone`}
         </p>
         {u.reason ? <p className="mt-1 text-t3">{u.reason}</p> : null}
+        {pending ? <p className="mt-1 text-xs text-t4">Puoi mettere tu una persona in Turni, dopo aver deciso la bozza.</p> : null}
       </section>
     );
   }
@@ -305,6 +323,32 @@ function DetailPanel({
   );
 }
 
+/** Il Copilot non ha trovato nessuno: si dice perché e cosa si può fare, invece di un «0 di 0». */
+function NobodyNotice({ view }: { view: ProposalView }) {
+  const reasons = uncoveredReasons(view);
+  return (
+    <div className="mb-6 rounded-xl border border-border-2 bg-bg-2 px-4 py-3 text-sm text-t2">
+      <p className="font-semibold text-t1">Il Copilot non ha trovato nessuno da proporre.</p>
+      {reasons.length > 0 ? (
+        <ul className="mt-1 list-disc pl-5 text-t3">
+          {reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="mt-2">
+        {view.newShifts > 0
+          ? "Puoi creare comunque i turni nuovi, senza persone, e metterle tu in Turni."
+          : "Puoi mettere tu le persone in Turni, oppure dare il ruolo che manca a qualcuno del team e chiedere una nuova bozza."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <ButtonLink to={planningLink(view)}>Apri in Turni</ButtonLink>
+        <ButtonLink to="/staff">Vai al team</ButtonLink>
+      </div>
+    </div>
+  );
+}
+
 function DecisionNotice({ view }: { view: ProposalView }) {
   const when = view.decidedAt ? ` il ${DECIDED_AT.format(new Date(view.decidedAt))}` : "";
   const text: Record<ProposalView["status"], string> = {
@@ -322,7 +366,7 @@ function DecisionNotice({ view }: { view: ProposalView }) {
         {text[view.status]}
         {view.decisionNote ? <span className="mt-1 block text-t3">Nota: {view.decisionNote}</span> : null}
       </p>
-      {approved ? <ButtonLink to="/planning">Vai ai turni</ButtonLink> : null}
+      {approved ? <ButtonLink to={planningLink(view)}>Apri la settimana in Turni</ButtonLink> : null}
     </div>
   );
 }
