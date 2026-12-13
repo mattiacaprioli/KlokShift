@@ -72,6 +72,12 @@ describe("createConversationStore", () => {
     });
   });
 
+  it("la risposta che crea una bozza la salva con sé", async () => {
+    const { store, calls } = storeAnswering(200, "m-2");
+    await store.addMessage("conv-1", "assistant", "Ho preparato la bozza.", "complete", { id: "p-1", summary: "3 posti coperti" });
+    expect(calls[0]?.body).toMatchObject({ p_proposal: { id: "p-1", summary: "3 posti coperti" } });
+  });
+
   it("l'elenco parte dall'ultima conversazione usata", async () => {
     const { store, calls } = storeAnswering(200, [
       { id: "c2", venue_id: "v", title: "Chi lavora sabato?", created_at: "t1", last_message_at: "t3" },

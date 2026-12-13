@@ -57,9 +57,10 @@ export const CUT_LABEL = "La risposta si è interrotta. Riprova.";
 
 /** Le risposte salvate a metà si mostrano con il loro motivo. */
 function fromStored(m: CopilotMessage): ChatMessage {
-  if (m.status === "aborted") return { ...m, error: STOPPED_LABEL };
-  if (m.status === "error") return { ...m, error: m.content ? CUT_LABEL : "Il Copilot non ha potuto rispondere." };
-  return { id: m.id, role: m.role, content: m.content, status: m.status };
+  const base: ChatMessage = { id: m.id, role: m.role, content: m.content, status: m.status, ...(m.proposal ? { proposal: m.proposal } : {}) };
+  if (m.status === "aborted") return { ...base, error: STOPPED_LABEL };
+  if (m.status === "error") return { ...base, error: m.content ? CUT_LABEL : "Il Copilot non ha potuto rispondere." };
+  return base;
 }
 
 /** Cambia solo la risposta in corso (l'ultima, se sta ancora arrivando). */

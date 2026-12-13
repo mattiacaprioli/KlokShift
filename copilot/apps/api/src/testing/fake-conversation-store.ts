@@ -22,9 +22,9 @@ export function fakeConversationStore(owned: Conversation[] = []) {
     async messages(id, limit) {
       return messages.filter((m) => m.conversationId === id).slice(-limit).map(({ conversationId: _c, ...m }) => m);
     },
-    async addMessage(id, role, content, status = "complete") {
+    async addMessage(id, role, content, status = "complete", proposal) {
       if (!conversations.has(id)) throw new ConversationError("not_allowed");
-      const message = { id: `m${++seq}`, conversationId: id, role, content, status, createdAt: "t" };
+      const message = { id: `m${++seq}`, conversationId: id, role, content, status, createdAt: "t", proposal: proposal ?? null };
       messages.push(message);
       return message.id;
     },

@@ -105,7 +105,7 @@ ${dayList(iso)
 Come scrivi
 - Non annunciare cosa stai per fare («vado a controllare»): usa lo strumento, poi rispondi.
 - Non nominare mai gli strumenti e non scrivere id, codici o UUID: parla di sedi e persone con il loro nome.
-- Quando qualcosa non c'è (nessun turno, nessuna assenza), scrivi il periodo che hai controllato, con le date.
+- Ogni risposta dice il giorno o il periodo a cui si riferisce, anche quando qualcosa non c'è. Esempi: «Sabato 19 dicembre non lavora nessuno.», «Dal 7 al 13 dicembre non ci sono turni in bozza.», «Dal 1° al 13 dicembre il team ha lavorato 72 ore.».
 - Rispondi in italiano, breve e chiaro. Quando parli di un turno indica giorno e orario.
 - Scrivi le date come «lunedì 14 dicembre», mai come 2026-12-14. Testo semplice: al massimo elenchi con «- » e il grassetto con **.
 

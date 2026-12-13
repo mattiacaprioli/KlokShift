@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { SseEvent } from "@copilot/contracts";
-import type { Conversation, ConversationStore, MessageStatus, StoredMessage } from "@copilot/db";
+import type { Conversation, ConversationStore, MessageProposal, MessageStatus, StoredMessage } from "@copilot/db";
 import type { CopilotInput } from "../agent/stream.js";
 
 // Lo storico intorno al Copilot: prima della risposta salva la domanda e carica i
@@ -80,11 +80,13 @@ export class CopilotService {
 
   private async *streamAndSave(store: ConversationStore, input: CopilotInput): AsyncGenerator<SseEvent> {
     let text = "";
+    let proposal: MessageProposal | undefined;
     let sawError = false;
     let sawDone = false;
     try {
       for await (const event of this.runner(input)) {
         if (event.type === "token") text += event.text;
+        if (event.type === "proposal") proposal = { id: event.proposalId, summary: event.summary.slice(0, 200) };
         if (event.type === "error") sawError = true;
         if (event.type === "done") sawDone = true;
         yield event;
@@ -96,7 +98,7 @@ export class CopilotService {
       // Gira anche se il manager chiude la chat a metà (il controller interrompe il ciclo).
       const status: MessageStatus = sawError ? "error" : sawDone ? "complete" : "aborted";
       try {
-        await store.addMessage(input.conversationId, "assistant", text.slice(0, MAX_CONTENT), status);
+        await store.addMessage(input.conversationId, "assistant", text.slice(0, MAX_CONTENT), status, proposal);
       } catch (err) {
         // Perdere il salvataggio è meno grave che rompere una risposta già inviata.
         console.error("Risposta del Copilot non salvata", err);

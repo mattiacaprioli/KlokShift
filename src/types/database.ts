@@ -122,6 +122,7 @@ export type Database = {
           conversation_id: string
           created_at: string
           id: string
+          proposal: Json | null
           role: string
           status: string
         }
@@ -130,6 +131,7 @@ export type Database = {
           conversation_id: string
           created_at?: string
           id?: string
+          proposal?: Json | null
           role: string
           status?: string
         }
@@ -138,6 +140,7 @@ export type Database = {
           conversation_id?: string
           created_at?: string
           id?: string
+          proposal?: Json | null
           role?: string
           status?: string
         }
@@ -2262,6 +2265,7 @@ export type Database = {
         Args: {
           p_content: string
           p_conversation: string
+          p_proposal?: Json
           p_role: string
           p_status?: string
         }

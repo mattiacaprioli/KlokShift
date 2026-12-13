@@ -15,12 +15,19 @@ export interface Conversation {
   lastMessageAt: string;
 }
 
+/** La bozza creata da una risposta: torna nello storico con il riquadro «Apri e decidi». */
+export interface MessageProposal {
+  id: string;
+  summary: string;
+}
+
 export interface StoredMessage {
   id: string;
   role: MessageRole;
   content: string;
   status: MessageStatus;
   createdAt: string;
+  proposal: MessageProposal | null;
 }
 
 export type ConversationErrorCode = "not_allowed" | "workspace_read_only" | "not_found";
@@ -41,7 +48,7 @@ export interface ConversationStore {
   get(id: string): Promise<Conversation | null>;
   /** Gli ultimi `limit` messaggi, dal più vecchio al più nuovo. */
   messages(id: string, limit: number): Promise<StoredMessage[]>;
-  addMessage(id: string, role: MessageRole, content: string, status?: MessageStatus): Promise<string>;
+  addMessage(id: string, role: MessageRole, content: string, status?: MessageStatus, proposal?: MessageProposal): Promise<string>;
   /** Elimina una MIA conversazione, con i messaggi. not_found se non c'è o non è mia. */
   remove(id: string): Promise<void>;
 }
@@ -75,6 +82,7 @@ interface MessageRow {
   content: string;
   status: MessageStatus;
   created_at: string;
+  proposal: MessageProposal | null;
 }
 
 export function createConversationStore(supabase: SupabaseClient): ConversationStore {
@@ -110,7 +118,7 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
       // I più recenti dal database, poi in ordine di lettura.
       const { data, error } = await supabase
         .from("ai_messages")
-        .select("id, role, content, status, created_at")
+        .select("id, role, content, status, created_at, proposal")
         .eq("conversation_id", id)
         .order("created_at", { ascending: false })
         .limit(limit)
@@ -118,15 +126,23 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
       if (error) fail(error);
       return (data ?? [])
         .reverse()
-        .map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status, createdAt: m.created_at }));
+        .map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          status: m.status,
+          createdAt: m.created_at,
+          proposal: m.proposal ?? null,
+        }));
     },
 
-    async addMessage(id, role, content, status = "complete") {
+    async addMessage(id, role, content, status = "complete", proposal) {
       const { data, error } = await supabase.rpc("add_copilot_message", {
         p_conversation: id,
         p_role: role,
         p_content: content,
         p_status: status,
+        ...(proposal ? { p_proposal: proposal } : {}),
       });
       if (error) fail(error);
       return data as string;

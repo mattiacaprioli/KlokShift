@@ -18,7 +18,7 @@ jobs:
     # I segreti stanno solo sugli step che li usano, non sull'intero job: così
     # le azioni esterne del job non li ricevono.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # Solo l'ultimo commit di main deploya. Quando più push si mettono in coda, una
       # corsa vecchia trova sul database migrazioni più nuove del suo commit (le ha già

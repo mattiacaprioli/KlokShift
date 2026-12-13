@@ -38,6 +38,8 @@ export type CopilotMessage = {
   content: string;
   status: MessageStatus;
   createdAt: string;
+  /** La bozza che questa risposta ha creato: riaprendo la chat torna il riquadro «Apri e decidi». */
+  proposal?: { id: string; summary: string } | null;
 };
 
 export type CopilotTranscript = {

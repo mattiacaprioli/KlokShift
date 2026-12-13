@@ -13,6 +13,7 @@ export type {
   Conversation,
   ConversationErrorCode,
   ConversationStore,
+  MessageProposal,
   MessageRole,
   MessageStatus,
   StoredMessage,

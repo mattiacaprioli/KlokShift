@@ -58,6 +58,20 @@ describe("chatReducer", () => {
     expect(state.venueId).toBe("v-1");
   });
 
+  it("lo storico caricato rimette il riquadro della bozza sulla risposta che l'ha creata", () => {
+    const state = chatReducer(initialChatState, {
+      type: "loaded",
+      venueId: "v-1",
+      messages: [
+        { id: "m1", role: "user", content: "Prepara la settimana", status: "complete", createdAt: "t" },
+        { id: "m2", role: "assistant", content: "Fatto.", status: "complete", createdAt: "t", proposal: { id: "p-1", summary: "3 posti coperti" } },
+        { id: "m3", role: "assistant", content: "Altro.", status: "complete", createdAt: "t", proposal: null },
+      ],
+    });
+    expect(state.messages[1]?.proposal).toEqual({ id: "p-1", summary: "3 posti coperti" });
+    expect(state.messages[2]).not.toHaveProperty("proposal");
+  });
+
   it("aprire una conversazione: caricamento, poi errore leggibile", () => {
     expect(run({ type: "opening" })).toMatchObject({ loading: true, messages: [] });
     const failed = run({ type: "opening" }, { type: "loadFailed", error: "not_found" });

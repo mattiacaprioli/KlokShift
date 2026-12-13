@@ -314,7 +314,7 @@ export function RealtimeSync({
       rejoin.stop();
       supabase.removeChannel(channel);
     };
-  }, [isManager, workspaceId, venuesKey, invalidate]);
+  }, [isManager, workspaceId, venuesKey, userId, invalidate]);
 
   // Cosa **io** posso fare e dove: cambia quando qualcuno accetta un invito,
   // mi toglie un permesso o mi mette nel team. Vale per ogni vista, quindi

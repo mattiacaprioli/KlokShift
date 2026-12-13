@@ -48,6 +48,15 @@ describe("CopilotService.reply", () => {
     ]);
   });
 
+  it("la bozza creata resta attaccata alla risposta", async () => {
+    const { service, messages } = setup([
+      { type: "proposal", proposalId: "p-1", summary: "3 posti coperti" },
+      ...answer("Ho preparato la bozza."),
+    ]);
+    await drain((await service.reply(request("Prepara la settimana")))!);
+    expect(messages.at(-1)).toMatchObject({ role: "assistant", proposal: { id: "p-1", summary: "3 posti coperti" } });
+  });
+
   it("al secondo messaggio il modello vede lo storico, e la sede della chat", async () => {
     const { service, inputs } = setup(answer("Lavorano Emma e Luca."));
     await drain((await service.reply(request("Chi lavora sabato?")))!);

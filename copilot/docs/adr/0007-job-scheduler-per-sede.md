@@ -1,6 +1,6 @@
 # ADR-0007 · Un Job Scheduler BullMQ per sede
 
-- **Stato:** accettata · 29 novembre 2026
+- **Stato:** superata da [ADR-0012](0012-settimana-su-richiesta.md) · 13 dicembre 2026 (accettata il 29 novembre 2026)
 
 ## Contesto
 

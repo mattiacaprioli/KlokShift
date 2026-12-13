@@ -231,7 +231,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 - **In parole semplici:** ogni azione dell'agente è fatta a nome di qualcuno. In chat è il manager; il giovedì alle 10 non c'è nessuno, quindi la routine ha un "tesserino" che apre solo tre porte e nessuna porta dei turni.
 - **Decisione:** ruolo Postgres `copilot_worker` senza permessi sulle tabelle; può eseguire solo `copilot_planning_snapshot`, `create_copilot_proposal`, `notify_copilot_draft_ready`. Ogni funzione controlla che il Copilot sia attivo e registra l'attore "routine". L'approvazione resta sempre con il token del manager.
 - **Perché non le altre:** `service_role` scavalca la RLS su tutto; salvare il token del manager vuol dire custodire una credenziale lunga e attribuirgli azioni non sue; firmare un token non si può, perché la chiave privata sta sui server Supabase.
-- **Verificato in M1:** il ruolo si collega anche dal pooler condiviso (utente `copilot_worker.<project-ref>`) e un ruolo nuovo non ha permessi su tabelle e funzioni (test `supabase/tests/rls/164_copilot_worker_role.sql`).
+- **Verificato in M1:** il ruolo si collega anche dal pooler condiviso (utente `copilot_worker.<project-ref>`) e un ruolo nuovo non ha permessi su tabelle e funzioni (test `supabase/tests/rls/164_new_role_no_grants.sql`, rimasto come guardia generica).
 - **Test:** `copilot_worker` non legge `shifts` né chiama `assign`; lo snapshot di una sede non contiene altre sedi o aziende; con Copilot non attivo le funzioni rifiutano.
 
 ### ADR-005 · Dove aspetta l'approvazione del manager
@@ -246,7 +246,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 - **In parole semplici:** il Copilot non prepara le settimane da solo il giovedì. Lo fa quando il manager lo chiede: in chat o con un clic in Turni.
 - **Perché:** i software di turni concorrenti (Planday, Deputy, 7shifts, Homebase) generano la settimana su richiesta, non in automatico. Una bozza che arriva da sola rischia di essere ignorata o di superare quella su cui il manager sta lavorando. Il caso più frequente («come la settimana scorsa», «con il modello Normale») diventa un clic.
 - **Decisione:** pulsante «Prepara con il Copilot» in Turni → `POST /copilot/proposals/prepare` → `prepareWeek` (pianificatore deterministico, nessun LLM) con il token del manager. Origine: settimana prima, modello di settimana, solo turni in bozza. `ai_proposals.source = 'button'`.
-- **Cosa cade:** `apps/worker`, BullMQ, Redis, la notifica `copilot_draft_ready`. Il ruolo `copilot_worker` (ADR-003) resta nel database ma non si usa.
+- **Cosa cade:** `apps/worker`, BullMQ, Redis, la notifica `copilot_draft_ready`. Il ruolo `copilot_worker` (ADR-003) non è mai stato creato in produzione: non serve più.
 - **Test:** API (le tre origini, settimana iniziata 400, sede non gestita 403), `prepareWeek` (source, motivi senza bozza), SQL 174 (`p_source`, niente conversazione dal pulsante).
 
 ### ADR-013 · Il codice corregge quello che il modello copia male
@@ -307,7 +307,6 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 - [ ] Confermare 19 €/mese dopo il pilota: costo del modello per azienda (misurato in M5) sotto il 20–25% del prezzo e risposte dei clienti fondatori.
 - [ ] Modello su Bedrock: si sceglie in M5 confrontando 2–3 modelli con le eval.
 - [ ] Budget mensile massimo per AWS.
-- [ ] Eliminare il ruolo `copilot_worker` (inutilizzato dopo ADR-012) o tenerlo per lavori futuri senza utente.
 
 ## Fonti
 

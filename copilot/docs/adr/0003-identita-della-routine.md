@@ -1,6 +1,6 @@
 # ADR-0003 · Con quale identità lavora la routine del giovedì
 
-- **Stato:** accettata · 29 novembre 2026
+- **Stato:** superata da [ADR-0012](0012-settimana-su-richiesta.md) · 13 dicembre 2026 (accettata il 29 novembre 2026). Il ruolo `copilot_worker` non è mai stato creato in produzione.
 - **Decide:** Mattia Caprioli
 
 ## In parole semplici
@@ -50,4 +50,4 @@ Test SQL nel banco di KlokShift:
 - `copilot_worker` non può leggere `shifts` direttamente né chiamare `assign`.
 - Lo snapshot di una sede non contiene dati di altre sedi o aziende.
 - Con il Copilot non attivo, le tre funzioni rifiutano.
-- Già da M1: `supabase/tests/rls/164_copilot_worker_role.sql` verifica che un ruolo nuovo non legga tabelle né esegua funzioni di `public` e `private`.
+- Già da M1: `supabase/tests/rls/164_copilot_worker_role.sql` (oggi `164_new_role_no_grants.sql`) verifica che un ruolo nuovo non legga tabelle né esegua funzioni di `public` e `private`.
