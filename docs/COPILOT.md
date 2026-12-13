@@ -4,7 +4,7 @@ Assistente AI per chi gestisce i turni: prepara la bozza della settimana, rispon
 
 | Stato | Ultimo aggiornamento | Responsabile |
 | --- | --- | --- |
-| Progettazione conclusa, sviluppo da avviare (M0) | 29 novembre 2026 | Mattia Caprioli |
+| M0–M4 concluse; prossima M5 (qualità e rilascio) | 13 dicembre 2026 | Mattia Caprioli |
 
 Documenti di lavoro completi (con schemi):
 
@@ -37,10 +37,10 @@ Il Copilot è anche un componente aggiuntivo a pagamento e il progetto di portfo
 | --- | --- |
 | Chat del Copilot nella dashboard web (`web/`), con streaming | Copilot nell'app mobile |
 | Domande su turni, assenze, ore, ruoli | Copilot per i dipendenti |
-| Bozza: assegna persone ai **turni in bozza già creati** di una settimana | US-13: creare anche i turni dai modelli (seconda fase, M3b) |
+| Bozza: assegna persone ai turni in bozza e crea i turni dai modelli (US-13), da un'altra settimana o da un modello di settimana | Bozza di più settimane insieme |
 | Proposta di sostituzione per un posto scoperto | Messaggi automatici ai dipendenti |
 | Approvazione del manager prima di ogni scrittura | Pubblicazione automatica |
-| Routine del giovedì con notifica | Previsione del fabbisogno |
+| Settimana preparata **su richiesta**: in chat o con il pulsante «Prepara con il Copilot» in Turni (ADR-012) | Previsione del fabbisogno |
 | Server MCP di KlokShift (uso interno) | Server MCP aperto ai clienti (Claude, ChatGPT) |
 | Registro di ogni azione | Statistiche d'uso per il piano |
 
@@ -80,10 +80,12 @@ Ore lavorate e timbrature richiedono anche `can_hours`; dati di contratto anche 
 | US-07 | Approvare | Tutto o in parte; ricontrollo sui dati attuali; conflitti → nessuna scrittura senza conferma; RPC `apply_copilot_proposal` in una transazione |
 | US-08 | Rifiutare | Stato `rejected` con nota, nessuna scrittura |
 | US-09 | Coprire un posto | Candidati che passano R1–R9, ordinati per distanza dalle ore da contratto; la scelta diventa una bozza |
-| US-10 | Bozza del giovedì | Una per sede e settimana; notifica = riga in `notifications` (il trigger `notifications_push` manda la push) |
+| US-10 | Prepara con il Copilot (pulsante in Turni) | Settimana non ancora iniziata; da: settimana prima, modello di settimana, solo turni in bozza; stessa bozza della chat, senza LLM; `source = 'button'`; si apre nella griglia |
 | US-11 | Regole della sede | Riposo minimo e ore massime; default 0 |
 | US-12 | Registro | Ogni domanda, tool, bozza, approvazione, con utente e orario |
-| US-13 | Turni dai modelli (M3b) | Turni da `shift_templates` e assegnazioni nella stessa bozza |
+| US-13 | Turni dai modelli (M3b) | Turni da `shift_templates` e assegnazioni nella stessa bozza; i giorni li dice il manager (se mancano il Copilot li chiede) |
+| US-14 | Come la settimana scorsa (M4) | Ripete i turni veri di un'altra settimana (non annullati, non fuori turno, non registrati a posteriori); persone scelte da capo |
+| US-15 | Modelli di settimana (M4) | «Salva come modello di settimana» in Turni (max 20 per sede, senza persone); il Copilot li usa per nome |
 
 ## 6. Regole del validatore
 
@@ -115,9 +117,12 @@ Il workspace arriva dal token, mai dagli argomenti. Nessun tool scrive turni o a
 | `list_staff` | `venueId` | `can_shifts` (+ `can_staff` per i contratti) | No |
 | `list_absences` | `venueId`, `from`, `to` (max 366 giorni) — date e stato, **mai il tipo** | `can_shifts` | No |
 | `get_worked_hours` | `venueId`, `from`, `to` (max 93 giorni) — ore per persona, come la schermata Ore | `can_hours` | No |
-| `find_replacements` | `shiftId`, `roleId` | `can_shifts` | No |
-| `propose_schedule` | `venueId`, `weekStart`, `instructions?` | `can_shifts` | Solo bozza |
-| `propose_assignment` | `shiftId`, `roleId`, `venueMemberId` | `can_shifts` | Solo bozza |
+| `list_shift_templates` | `venueId` — modelli di turno: nome, orari, posti per ruolo | `can_shifts` | No |
+| `list_week_templates` | `venueId` — modelli di settimana: nome, quanti turni, in quali giorni | `can_shifts` | No |
+| `propose_schedule` | `venueId`, `weekStart`, `templates?` (modelli + giorni), `copyFromWeek?`, `weekTemplate?` (**nome** del modello) | `can_shifts` | Solo bozza |
+| `find_replacements`, `propose_assignment` | US-09, non ancora fatti | `can_shifts` | Solo bozza |
+
+`propose_schedule` e il pulsante in Turni usano la stessa funzione, `prepareWeek` in `packages/db`: stessa bozza per le due strade.
 
 I limiti di periodo seguono quante righe tornano (turni tanti, ore una riga a persona, assenze poche). Un periodo troppo lungo è un errore che dice come dividerlo (le due chiamate da fare): un modello piccolo, davanti a un errore vago, si arrende o inventa.
 
@@ -135,6 +140,7 @@ Tutte con `Authorization: Bearer <token Supabase>`; 401 senza token, 403 senza C
 | `POST` | `/copilot/conversations/:id/messages` | Messaggio, risposta in `text/event-stream` |
 | `GET` | `/copilot/proposals` | Elenco bozze a pagine (`venueId?`, `status` o `decided`, `weekStart?`, `cursor?`, `limit?`) → `{ proposals, nextCursor }` |
 | `GET` | `/copilot/proposals/:id` | Una bozza, con orari, nomi e ruoli di oggi; `index` per ogni assegnazione |
+| `POST` | `/copilot/proposals/prepare` | Il pulsante in Turni: `{ venueId, weekStart, from: previous_week \| week_template (+ weekTemplateId) \| drafts }` → `{ proposalId, reason }` (`reason` se non c'era niente da fare); 400 `week_started` per una settimana già iniziata |
 | `POST` | `/copilot/proposals/:id/approve` | Approva tutto o `{ indexes }` (0-based); 409 `proposal_conflicts` con l'elenco, `proposal_not_pending`, `proposal_expired` |
 | `POST` | `/copilot/proposals/:id/reject` | Rifiuta, `{ note }` facoltativa (max 500) |
 | `GET` | `/copilot/audit` | Registro (solo titolare) |
@@ -149,16 +155,16 @@ Tutto in `supabase/migrations`, con RLS e scritture solo via RPC.
 
 | Tabella / modifica | Contenuto |
 | --- | --- |
-| `venue_scheduling_rules` | `min_rest_minutes`, `max_daily_minutes`, `max_weekly_minutes` (default 0), giorno e ora della routine |
+| `venue_scheduling_rules` | `min_rest_minutes`, `max_daily_minutes`, `max_weekly_minutes` (default 0) |
 | `member_availability` | giorno, fascia, `available` / `unavailable` / `preferred` |
 | `ai_conversations`, `ai_messages` | Chat del Copilot (messaggi cancellati dopo 90 giorni) |
-| `ai_proposals` | Bozza: sede, settimana, versione, stato, `payload` jsonb, `source` (`chat` / `routine`) |
+| `ai_proposals` | Bozza: sede, settimana, versione, stato, `payload` jsonb (turni nuovi, assegnazioni, posti scoperti), `source` (`chat` / `button`) |
+| `week_templates` | Modelli di settimana: sede, nome, turni (giorno della settimana, orari, posti per ruolo; mai persone) |
 | `ai_audit_log` | Registro, non modificabile (12 mesi) |
 | `billing_subscriptions.copilot_addon` | Componente aggiuntivo attivo, aggiornato dal webhook Paddle |
-| `notification_type` | Nuovo valore `copilot_draft_ready` |
-| RPC nuove | `create_copilot_proposal`, `apply_copilot_proposal`, `log_copilot_event`, `copilot_planning_snapshot`, `notify_copilot_draft_ready` |
+| RPC nuove | `create_copilot_proposal` (`p_source`), `apply_copilot_proposal`, `reject_copilot_proposal`, `copilot_planning_snapshot`, `save_week_template`, `rename_week_template`, `delete_week_template`, `log_copilot_event` |
 
-Indice unico `(venue_id, week_start)` per le bozze con `source = 'routine'`: il job può ripartire senza doppioni.
+Una sola bozza viva (`pending`) per sede e settimana: una nuova, dalla chat o dal pulsante, supera la precedente. Pulizia ogni notte (pg_cron): superate e scadute via dopo 30 giorni, decise dopo 12 mesi.
 
 ## 10. Architettura
 
@@ -166,8 +172,8 @@ Indice unico `(venue_id, week_start)` per le bozze con `source = 'routine'`: il 
 Dashboard React (web/) ──SSE──▶ copilot-api (Nest.js) ──MCP/HTTP──▶ mcp-klokshift ──token utente──▶ Supabase (RLS)
                                      │                                                        ▲
                                      ├──▶ Amazon Bedrock (Francoforte) / Ollama in sviluppo     │
+                                     ├── pulsante in Turni: prepareWeek, senza LLM ─────────────┤
                                      └── approvazione: RPC apply_copilot_proposal ──────────────┘
-copilot-worker (BullMQ, Redis) ── ruolo Postgres copilot_worker ──▶ 3 funzioni (snapshot, bozza, notifica)
 ```
 
 Struttura nel repository:
@@ -178,10 +184,9 @@ supabase/migrations/       tabelle, policy e RPC del Copilot
 supabase/tests/            test SQL di isolamento e di approvazione
 copilot/                   progetto Node.js con workspace yarn e yarn.lock propri
   apps/api/                Nest.js: chat, bozze, approvazioni, regole, registro
-  apps/worker/             BullMQ: routine del giovedì
   apps/mcp/                server MCP Streamable HTTP
   packages/planner/        pianificatore + validatore, funzioni pure
-  packages/db/             client Supabase con token utente, chiamate RPC
+  packages/db/             client Supabase con token utente, chiamate RPC, prepareWeek
   packages/llm/            interfaccia del modello: Ollama e Bedrock
   evals/                   settimane di esempio e valutazione
   docs/adr/                una ADR per file
@@ -199,7 +204,6 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 | Bozza = `published_at` nullo, visibile solo a chi ha «Turni» o «Team» | Il Copilot lavora solo sulle bozze |
 | Lock azienda → turni | `apply_copilot_proposal` li prende nello stesso ordine |
 | Vocabolario: team, dipendente, sede | Glossario nel prompt; test del glossario sui testi |
-| Mai la malattia nelle notifiche | La notifica del giovedì non nomina assenze per malattia |
 | Nuovo fornitore che riceve dati = sub-responsabile | AWS in `sub-responsabili.html`, email ai titolari 15 giorni prima |
 | Tipi del DB generati | Il Copilot usa i tipi generati |
 
@@ -209,17 +213,19 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 | --- | --- | --- |
 | 001 | Servizi Node.js in container su AWS Francoforte | Edge Functions (fatte per richieste brevi) |
 | 002 | Token verificato con JWKS (`getClaims`); client Supabase per richiesta con il token dell'utente. Il progetto usa già una chiave ES256 | `service_role` con filtri nel codice |
-| 003 | La routine usa il ruolo Postgres `copilot_worker`, che può solo eseguire tre funzioni | `service_role`; salvare il token del manager; firmare un token su misura |
+| 003 | ~~La routine usa il ruolo Postgres `copilot_worker`~~ — superata da ADR-012 | `service_role`; salvare il token del manager; firmare un token su misura |
 | 004 | Pianificatore euristico deterministico in TypeScript, dietro un'interfaccia | Risolutore di vincoli; far scegliere al modello |
 | 005 | Approvazione come stato in `ai_proposals` + RPC | Middleware di approvazione; scrivere subito sulle bozze; pausa del grafo con LangGraph |
 | 006 | Interfaccia del modello: Ollama in sviluppo, Bedrock Francoforte in produzione | Fornitore diretto; un solo modello |
-| 007 | Un Job Scheduler BullMQ per sede (`upsertJobScheduler`, `tz: Europe/Rome`) | Un cron unico per tutte le sedi |
+| 007 | ~~Un Job Scheduler BullMQ per sede~~ — superata da ADR-012 | Un cron unico per tutte le sedi |
 | 008 | Dati all'agente solo dal server MCP, servizio separato | Funzioni chiamate direttamente dall'agente |
 | 009 | Streaming con SSE | WebSocket |
 | 010 | yarn, Node.js LTS, vitest | Bun (convenzioni del repository) |
 | 011 | Scritture solo con RPC nuove | Insert diretti (revocati in KlokShift) |
+| 012 | La settimana si prepara su richiesta (chat o pulsante), non con una routine automatica | Routine del giovedì con BullMQ, Redis e `copilot_worker` |
+| 013 | Il codice corregge gli argomenti che un modello piccolo sbaglia: sede, settimana, modello per nome | Fidarsi del prompt |
 
-### ADR-003 · Con quale identità lavora la routine del giovedì
+### ADR-003 · Con quale identità lavora la routine del giovedì (superata da ADR-012)
 
 - **In parole semplici:** ogni azione dell'agente è fatta a nome di qualcuno. In chat è il manager; il giovedì alle 10 non c'è nessuno, quindi la routine ha un "tesserino" che apre solo tre porte e nessuna porta dei turni.
 - **Decisione:** ruolo Postgres `copilot_worker` senza permessi sulle tabelle; può eseguire solo `copilot_planning_snapshot`, `create_copilot_proposal`, `notify_copilot_draft_ready`. Ogni funzione controlla che il Copilot sia attivo e registra l'attore "routine". L'approvazione resta sempre con il token del manager.
@@ -231,8 +237,22 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 
 - **In parole semplici:** l'agente propone, il manager decide. La proposta non resta "in testa" all'agente: è un preventivo salvato nel database con un'etichetta che dice a che punto è.
 - **Stati:** `pending` → `approved` · `partially_approved` · `rejected` · `superseded` (nuova versione) · `expired` (settimana iniziata). Solo i primi due scrivono assegnazioni, attraverso `apply_copilot_proposal`.
-- **Perché non LangGraph qui:** la pausa del grafo è legata a una conversazione; la bozza del giovedì nasce senza conversazione e può essere approvata giorni dopo, da un altro manager. LangGraph resta per i flussi a più passi in chat (US-13).
+- **Perché non LangGraph qui:** la pausa del grafo è legata a una conversazione; la bozza dal pulsante nasce senza conversazione e può essere approvata giorni dopo, da un altro manager. LangGraph resta per i flussi a più passi in chat (US-13).
 - **Test:** approvare dopo un riavvio funziona; due approvazioni insieme → una riesce, l'altra 409; un'assenza nuova tra bozza e approvazione → 409 con i conflitti; una bozza scaduta non si approva.
+
+### ADR-012 · La settimana si prepara su richiesta, non da sola
+
+- **In parole semplici:** il Copilot non prepara le settimane da solo il giovedì. Lo fa quando il manager lo chiede: in chat o con un clic in Turni.
+- **Perché:** i software di turni concorrenti (Planday, Deputy, 7shifts, Homebase) generano la settimana su richiesta, non in automatico. Una bozza che arriva da sola rischia di essere ignorata o di superare quella su cui il manager sta lavorando. Il caso più frequente («come la settimana scorsa», «con il modello Normale») diventa un clic.
+- **Decisione:** pulsante «Prepara con il Copilot» in Turni → `POST /copilot/proposals/prepare` → `prepareWeek` (pianificatore deterministico, nessun LLM) con il token del manager. Origine: settimana prima, modello di settimana, solo turni in bozza. `ai_proposals.source = 'button'`.
+- **Cosa cade:** `apps/worker`, BullMQ, Redis, la notifica `copilot_draft_ready`. Il ruolo `copilot_worker` (ADR-003) resta nel database ma non si usa.
+- **Test:** API (le tre origini, settimana iniziata 400, sede non gestita 403), `prepareWeek` (source, motivi senza bozza), SQL 174 (`p_source`, niente conversazione dal pulsante).
+
+### ADR-013 · Il codice corregge quello che il modello copia male
+
+- **In parole semplici:** `qwen3:8b` sbaglia le cose da copiare (UUID, anni). Invece di sperare nel prompt, il codice sistema gli argomenti prima che lo strumento parta.
+- **Decisione:** middleware dell'agente: `conversationVenue` (un `venueId` vuoto o inventato diventa la sede della conversazione, a meno che non venga da `list_venues`), `upcomingWeek` (la settimana da preparare va al suo lunedì e mai nel passato: «4 gennaio» scritto a dicembre è l'anno dopo), `templateDaysGuard` (giorni dei modelli solo se detti dal manager). Il modello di settimana si indica per **nome**, non per id.
+- **Test:** `venue.test.ts`, `weeks.test.ts`, `findWeekTemplate` in `prepare.test.ts`.
 
 ## 13. Ambienti
 
@@ -242,7 +262,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 | Staging | AWS Francoforte, progetto Supabase separato | Seed, mai clienti | Bedrock | A ogni merge su `main` |
 | Produzione | AWS Francoforte, progetto Supabase di KlokShift | Clienti con Copilot attivo | Bedrock | Da tag, con approvazione manuale |
 
-Su AWS: ECS Fargate, ElastiCache (Redis), Secrets Manager. Prima di creare risorse: preventivo con il calcolatore AWS e budget con avviso.
+Su AWS: ECS Fargate, Secrets Manager (niente Redis: la routine è scartata, ADR-012). Prima di creare risorse: preventivo con il calcolatore AWS e budget con avviso.
 
 ## 14. Test e valutazione
 
@@ -278,7 +298,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 | M2 · Copilot che risponde ✅ | Nest.js, `createAgent` + `MCPAdapter` + middleware, chat SSE nella dashboard, storico, grounding, log dei tool | 10–12 h |
 | M3 · Bozza dei turni ✅ | Pianificatore, validatore, `ai_proposals`, `apply_copilot_proposal`, schermata delle bozze, chat flottante con storico | 12–15 h |
 | M3b · Turni dai modelli ✅ | US-13: modelli + giorni detti in chat (chiesti se mancano), turni nuovi nella stessa bozza, creati all'approvazione | da stimare |
-| M4 · Routine | Job Scheduler per sede, ruolo `copilot_worker`, notifica | 5–6 h |
+| M4 · Settimana su richiesta ✅ | «Come la settimana scorsa», modelli di settimana, pulsante «Prepara con il Copilot» in Turni (senza LLM); bozza in griglia; routine scartata (ADR-012) | — |
 | M5 · Qualità e rilascio | Eval, scelta del modello su Bedrock, OpenTelemetry, deploy, sub-responsabile AWS | 8–10 h |
 
 ## 17. Domande aperte
@@ -286,9 +306,9 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 - [ ] Confermare 19 €/mese dopo il pilota: costo del modello per azienda (misurato in M5) sotto il 20–25% del prezzo e risposte dei clienti fondatori.
 - [ ] Modello su Bedrock: si sceglie in M5 confrontando 2–3 modelli con le eval.
 - [ ] Budget mensile massimo per AWS.
+- [ ] Eliminare il ruolo `copilot_worker` (inutilizzato dopo ADR-012) o tenerlo per lavori futuri senza utente.
 
 ## Fonti
 
 - [Supabase, JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys)
 - [AWS, protezione dei dati in Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html)
-- [BullMQ, opzioni dei Job Scheduler](https://docs.bullmq.io/guide/job-schedulers/repeat-options)
