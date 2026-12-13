@@ -31,3 +31,20 @@ export type {
   ProposalView,
   ProposalWarning,
 } from "@copilot/contracts";
+
+export {
+  findWeekTemplate,
+  prepareWeek,
+  PrepareError,
+  readRoleNames,
+  readTemplates,
+  readWeekTemplates,
+} from "./prepare.js";
+export type {
+  NothingReason,
+  PrepareErrorCode,
+  PrepareWeekInput,
+  PrepareWeekResult,
+  ProposalSource,
+  WeekTemplateRow,
+} from "./prepare.js";

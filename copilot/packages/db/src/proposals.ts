@@ -130,7 +130,7 @@ interface ProposalRow {
   week_start: string;
   version: number;
   status: ProposalStatus;
-  source: "chat" | "routine";
+  source: "chat" | "button";
   created_at: string;
   decided_at: string | null;
   payload: Payload;

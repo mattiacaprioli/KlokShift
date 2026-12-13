@@ -49,7 +49,7 @@ export interface ProposalSummary {
   weekStart: string;
   version: number;
   status: ProposalStatus;
-  source: "chat" | "routine";
+  source: "chat" | "button";
   createdAt: string;
   decidedAt: string | null;
   covered: number;

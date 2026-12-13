@@ -2,7 +2,6 @@ import { createUserClient } from "@copilot/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { findWeekTemplate } from "./proposals.js";
 import { buildServer } from "./server.js";
 
 const CENTRO = "11111111-1111-4111-8111-111111111111";
@@ -242,24 +241,5 @@ describe("propose_schedule", () => {
     await connect();
     const result = await client.callTool({ name: "list_week_templates", arguments: { venueId: CENTRO } });
     expect(result.structuredContent).toMatchObject({ weekTemplates: [{ name: "Estate", shifts: 2, days: "ven, sab" }] });
-  });
-});
-
-describe("findWeekTemplate", () => {
-  const list = [
-    { id: "a", name: "Settimana normale" },
-    { id: "b", name: "Estate" },
-    { id: "c", name: "Estate piena" },
-  ];
-  it.each([
-    ["a", "a"],
-    ["settimana normale", "a"],
-    ["il modello «Settimana Normale»", "a"],
-    ["normale", "a"],
-    ["ESTATE", "b"],
-  ])("%s → %s", (ref, id) => expect(findWeekTemplate(list, ref)?.id).toBe(id));
-  it("nome che non c'è o ambiguo: nessuno", () => {
-    expect(findWeekTemplate(list, "Inverno")).toBeUndefined();
-    expect(findWeekTemplate(list, "est")).toBeUndefined();
   });
 });

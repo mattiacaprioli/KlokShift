@@ -9,7 +9,7 @@ import { usePendingProposals, useProposalHistory } from "../copilot/useProposals
 import { NoVenues } from "../venues/NoVenues";
 import { Button, ButtonLink, PageHeader, Pill, Placeholder, Select, Spinner } from "../ui/primitives";
 
-// Le bozze crescono di una a settimana per sede (di più con la routine di M4): in alto
+// Le bozze crescono di una a settimana per sede (di più con il pulsante «Prepara con il Copilot»): in alto
 // quelle da decidere, sempre tutte; sotto lo storico, a pagine. Filtri per sede e settimana.
 // Le vecchie si cancellano da sole (private.purge_copilot_proposals).
 

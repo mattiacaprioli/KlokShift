@@ -105,7 +105,9 @@ import {
   type ReassignTarget,
 } from "../shifts/dragContext";
 import { DuplicatePeriodDialog } from "../shifts/DuplicatePeriodDialog";
+import { PrepareWeekDialog } from "../shifts/PrepareWeekDialog";
 import { SaveWeekTemplateDialog } from "../shifts/SaveWeekTemplateDialog";
+import { copilotApi } from "../copilot/client";
 import { PublishDialog } from "../shifts/PublishDialog";
 import { RecordPastShiftDialog } from "../shifts/RecordPastShiftDialog";
 import {
@@ -243,6 +245,7 @@ export function PlanningPage() {
   } | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   /** «Turno già fatto»: aperto dal «+» di un giorno passato. */
   const [recording, setRecording] = useState<{
@@ -773,6 +776,11 @@ export function PlanningPage() {
                 subito, senza sapere dove cercare. Stessa porta (`openCreate`),
                 quindi anche lui spiega perché un'azienda non operativa non
                 può ancora creare turni. */}
+            {/* M4: la bozza della settimana in un clic, senza chat (solo se il
+                Copilot è configurato e si guarda una settimana). */}
+            {copilotApi && isWeekly && canCreateShift ? (
+              <Button onClick={() => setPreparing(true)}>Prepara con il Copilot</Button>
+            ) : null}
             {canAny("can_manage_shifts") ? (
               <Button
                 variant="gold"
@@ -910,6 +918,15 @@ export function PlanningPage() {
           // le stesse sedi, sennò avviserebbe per turni non copiabili.
           venueIds={scopedIds}
           onClose={() => setDuplicating(false)}
+        />
+      ) : null}
+
+      {preparing && copilotApi ? (
+        <PrepareWeekDialog
+          api={copilotApi}
+          venues={activeVenueId ? venues.filter((v) => v.id === activeVenueId) : venues}
+          viewMonday={weekDays(monday)[0]!}
+          onClose={() => setPreparing(false)}
         />
       ) : null}
 

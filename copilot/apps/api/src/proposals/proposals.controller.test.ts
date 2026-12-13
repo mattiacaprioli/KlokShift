@@ -1,12 +1,21 @@
 import "reflect-metadata";
-import { ProposalError, type ApproveResult, type ProposalStore, type ProposalView, verifyAccessToken } from "@copilot/db";
+import {
+  PrepareError,
+  ProposalError,
+  type ApproveResult,
+  type PrepareWeekInput,
+  type PrepareWeekResult,
+  type ProposalStore,
+  type ProposalView,
+  verifyAccessToken,
+} from "@copilot/db";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SupabaseAuthGuard, TOKEN_VERIFIER, type TokenVerifier } from "../auth/supabase-auth.guard.js";
-import { PROPOSAL_STORES, ProposalsController } from "./proposals.controller.js";
+import { PROPOSAL_STORES, ProposalsController, WEEK_PREPARERS } from "./proposals.controller.js";
 
 const ISSUER = "https://test.supabase.co/auth/v1";
 const VENUE = "22222222-2222-4222-8222-222222222222";
@@ -68,6 +77,17 @@ function fakeStore(token: string): ProposalStore {
   };
 }
 
+/** Il pianificatore finto: risponde secondo la sede e la settimana chieste. */
+const prepared: { input: PrepareWeekInput; token: string }[] = [];
+const EMPTY_WEEK = "2099-01-12";
+const fakePreparer = (t: string) => async (input: PrepareWeekInput): Promise<PrepareWeekResult> => {
+  prepared.push({ input, token: t });
+  if (input.venueId === NOT_MINE) throw new PrepareError("not_allowed");
+  if (input.weekTemplate === STARTED) throw new PrepareError("unknown_week_template", ["Estate"]);
+  if (input.weekStart === EMPTY_WEEK) return { status: "nothing", reason: "empty_source", skipped: [] };
+  return { status: "created", proposalId: PENDING } as PrepareWeekResult;
+};
+
 let app: INestApplication;
 let token: string;
 
@@ -89,6 +109,7 @@ beforeAll(async () => {
       SupabaseAuthGuard,
       { provide: TOKEN_VERIFIER, useValue: verifier },
       { provide: PROPOSAL_STORES, useValue: fakeStore },
+      { provide: WEEK_PREPARERS, useValue: fakePreparer },
     ],
   }).compile();
   app = moduleRef.createNestApplication();
@@ -186,5 +207,39 @@ describe("API delle bozze", () => {
       api().post(`/copilot/proposals/${PENDING}/reject`).set(auth()).send({ note: "x".repeat(501) }),
     ];
     expect((await Promise.all(bad)).map((r) => r.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
+  });
+
+  describe("prepara dal pulsante", () => {
+    const WEEK = "2099-01-05"; // un lunedì lontano: sempre nel futuro
+    const prepare = (body: unknown) => api().post("/copilot/proposals/prepare").set(auth()).send(body as object);
+
+    it("dalla settimana prima: copia il lunedì precedente, con source «button» e il token dell'utente", async () => {
+      const res = await prepare({ venueId: VENUE, weekStart: WEEK, from: "previous_week" });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ proposalId: PENDING, reason: null });
+      expect(prepared.at(-1)).toEqual({ input: { venueId: VENUE, weekStart: WEEK, source: "button", copyFromWeek: "2098-12-29" }, token });
+    });
+
+    it("da un modello di settimana, o solo i turni in bozza", async () => {
+      await prepare({ venueId: VENUE, weekStart: WEEK, from: "week_template", weekTemplateId: PENDING });
+      expect(prepared.at(-1)?.input).toEqual({ venueId: VENUE, weekStart: WEEK, source: "button", weekTemplate: PENDING });
+      await prepare({ venueId: VENUE, weekStart: WEEK, from: "drafts" });
+      expect(prepared.at(-1)?.input).toEqual({ venueId: VENUE, weekStart: WEEK, source: "button" });
+    });
+
+    it("niente da fare: 200 con il motivo, senza bozza", async () => {
+      const res = await prepare({ venueId: VENUE, weekStart: EMPTY_WEEK, from: "previous_week" });
+      expect(res.body).toEqual({ proposalId: null, reason: "empty_source" });
+    });
+
+    it("i no: sede non tua 403, modello sparito 404, settimana iniziata o input sbagliato 400", async () => {
+      expect((await prepare({ venueId: NOT_MINE, weekStart: WEEK, from: "drafts" })).status).toBe(403);
+      expect((await prepare({ venueId: VENUE, weekStart: WEEK, from: "week_template", weekTemplateId: STARTED })).status).toBe(404);
+      const started = await prepare({ venueId: VENUE, weekStart: "2020-01-06", from: "drafts" });
+      expect(started.status).toBe(400);
+      expect(started.body).toMatchObject({ error: "week_started" });
+      expect((await prepare({ venueId: VENUE, weekStart: WEEK, from: "week_template" })).status).toBe(400);
+      expect((await prepare({ venueId: VENUE, weekStart: WEEK, from: "routine" })).status).toBe(400);
+    });
   });
 });

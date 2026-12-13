@@ -14,6 +14,8 @@ export type CopilotErrorCode =
   | "proposal_not_pending"
   | "proposal_expired"
   | "proposal_invalid"
+  | "week_started"
+  | "unknown_week_template"
   | "unavailable";
 
 export class CopilotApiError extends Error {
@@ -66,6 +68,17 @@ export type ProposalFilters = {
 
 export type ProposalPage = { proposals: ProposalSummary[]; nextCursor: string | null };
 
+/** Da dove partono i turni della settimana preparata con il pulsante. */
+export type PrepareFrom =
+  | { from: "previous_week" }
+  | { from: "week_template"; weekTemplateId: string }
+  | { from: "drafts" };
+
+/** Perché non è nata una bozza: non c'era niente da fare. */
+export type PrepareNothing = "empty_source" | "nothing_to_create" | "no_draft_shifts" | "all_covered";
+
+export type PrepareResult = { proposalId: string; reason: null } | { proposalId: null; reason: PrepareNothing };
+
 export type CopilotApi = {
   listConversations(): Promise<CopilotConversation[]>;
   createConversation(venueId: string): Promise<string>;
@@ -77,6 +90,8 @@ export type CopilotApi = {
   /** Senza `indexes` approva tutto. Tutto o niente: con un conflitto non scrive nulla. */
   approveProposal(id: string, indexes?: number[]): Promise<ApproveResult>;
   rejectProposal(id: string, note?: string): Promise<void>;
+  /** Il pulsante in Turni: la bozza senza chat (il pianificatore, niente LLM). */
+  prepareWeek(input: { venueId: string; weekStart: string } & PrepareFrom): Promise<PrepareResult>;
 };
 
 type Options = {
@@ -95,6 +110,8 @@ const KNOWN: CopilotErrorCode[] = [
   "proposal_not_pending",
   "proposal_expired",
   "proposal_invalid",
+  "week_started",
+  "unknown_week_template",
 ];
 
 async function errorFrom(res: Response): Promise<CopilotApiError> {
@@ -168,6 +185,11 @@ export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThi
         body: JSON.stringify(indexes ? { indexes } : {}),
       });
       return (await res.json()) as ApproveResult;
+    },
+
+    async prepareWeek(input) {
+      const res = await request("/copilot/proposals/prepare", { method: "POST", body: JSON.stringify(input) });
+      return (await res.json()) as PrepareResult;
     },
 
     async rejectProposal(id, note) {
