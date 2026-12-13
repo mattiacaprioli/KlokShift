@@ -104,6 +104,14 @@ describe("API del Copilot", () => {
     expect((await api().get("/copilot/conversations/non-un-uuid").set(auth())).status).toBe(400);
   });
 
+  it("elimina una conversazione: 204, poi non c'è più (404)", async () => {
+    const { body } = await api().post("/copilot/conversations").set(auth()).send({ venueId: VENUE });
+    expect((await api().delete(`/copilot/conversations/${body.id}`).set(auth())).status).toBe(204);
+    expect((await api().get(`/copilot/conversations/${body.id}`).set(auth())).status).toBe(404);
+    expect((await api().delete(`/copilot/conversations/${body.id}`).set(auth())).status).toBe(404);
+    expect((await api().delete("/copilot/conversations/non-un-uuid").set(auth())).status).toBe(400);
+  });
+
   it("una conversazione che non vedi: 404", async () => {
     expect((await api().get(`/copilot/conversations/${UNKNOWN}`).set(auth())).status).toBe(404);
     const res = await api().post(`/copilot/conversations/${UNKNOWN}/messages`).set(auth()).send({ text: "ciao" });

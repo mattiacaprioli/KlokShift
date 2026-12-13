@@ -40,6 +40,10 @@ export class CopilotService {
     return this.stores(token).create(venueId);
   }
 
+  remove(token: string, id: string): Promise<void> {
+    return this.stores(token).remove(id);
+  }
+
   list(token: string): Promise<Conversation[]> {
     return this.stores(token).list(LIST_LIMIT);
   }

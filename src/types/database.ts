@@ -2799,6 +2799,10 @@ export type Database = {
         Returns: string
       }
       delete_account: { Args: { p_user: string }; Returns: undefined }
+      delete_copilot_conversation: {
+        Args: { p_conversation: string }
+        Returns: undefined
+      }
       delete_message: { Args: { p_message: string }; Returns: undefined }
       delete_shift: { Args: { p_shift: string }; Returns: undefined }
       delete_shift_template: {

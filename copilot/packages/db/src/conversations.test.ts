@@ -35,6 +35,18 @@ describe("createConversationStore", () => {
     await expect(store.create("v-altrui")).rejects.toEqual(new ConversationError("not_allowed"));
   });
 
+  it("elimina con la RPC; se non è mia, not_found", async () => {
+    const ok = storeAnswering(200, null);
+    await ok.store.remove("conv-1");
+    expect(ok.calls[0]).toMatchObject({
+      url: "https://test.supabase.co/rest/v1/rpc/delete_copilot_conversation",
+      method: "POST",
+      body: { p_conversation: "conv-1" },
+    });
+    const { store } = storeAnswering(404, { code: "P0002", message: "not_found", details: null, hint: null });
+    await expect(store.remove("conv-x")).rejects.toEqual(new ConversationError("not_found"));
+  });
+
   it("una conversazione non visibile è null", async () => {
     const { store } = storeAnswering(200, []);
     expect(await store.get("conv-x")).toBeNull();

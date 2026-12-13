@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   Post,
@@ -58,6 +60,18 @@ export class CopilotController {
     const conversation = await this.copilot.transcript(req.user.token, parseId(id));
     if (!conversation) throw new NotFoundException({ error: "not_found" });
     return conversation;
+  }
+
+  /** Il manager elimina una sua conversazione, con domande e risposte. */
+  @Delete("conversations/:id")
+  @HttpCode(204)
+  async remove(@Param("id") id: string, @Req() req: AuthenticatedRequest): Promise<void> {
+    try {
+      await this.copilot.remove(req.user.token, parseId(id));
+    } catch (err) {
+      if (err instanceof ConversationError && err.code === "not_found") throw new NotFoundException({ error: "not_found" });
+      throw err;
+    }
   }
 
   @Post("conversations/:id/messages")

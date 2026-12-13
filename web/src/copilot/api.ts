@@ -83,6 +83,8 @@ export type CopilotApi = {
   listConversations(): Promise<CopilotConversation[]>;
   createConversation(venueId: string): Promise<string>;
   getConversation(id: string): Promise<CopilotTranscript>;
+  /** Elimina una mia conversazione, con domande e risposte. */
+  deleteConversation(id: string): Promise<void>;
   sendMessage(id: string, text: string, signal: AbortSignal): AsyncGenerator<SseEvent>;
   /** Le bozze dalla più nuova, a pagine; senza sede, tutte quelle che puoi vedere. */
   listProposals(filters?: ProposalFilters): Promise<ProposalPage>;
@@ -150,6 +152,10 @@ export function createCopilotApi({ baseUrl, getToken, fetch: doFetch = globalThi
     async listConversations() {
       const res = await request("/copilot/conversations");
       return ((await res.json()) as { conversations: CopilotConversation[] }).conversations;
+    },
+
+    async deleteConversation(id) {
+      await request(`/copilot/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
 
     async getConversation(id) {

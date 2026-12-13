@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useOwnerVenues } from "@/features/venues/OwnerVenues";
@@ -8,7 +8,7 @@ import { Button, Select, Spinner } from "../ui/primitives";
 import type { CopilotApi } from "./api";
 import { ChatMessageRow } from "./ChatMessageRow";
 import { copilotApi } from "./client";
-import { conversationDateLabel, conversationTitle } from "./conversations";
+import { ConversationList, conversationsKey } from "./ConversationList";
 import { SUGGESTIONS } from "./suggestions";
 import { copilotErrorMessage, useCopilotChat } from "./useCopilotChat";
 
@@ -18,7 +18,6 @@ import { copilotErrorMessage, useCopilotChat } from "./useCopilotChat";
 // montata (anche chiusa): una risposta in arrivo non si interrompe.
 
 const MAX_LENGTH = 2000;
-const conversationsKey = ["copilot", "conversations"] as const;
 
 export function CopilotWidget() {
   const { venues } = useOwnerVenues();
@@ -53,6 +52,7 @@ function Widget({ api, hidden }: { api: CopilotApi; hidden: boolean }) {
         conversationId={conversationId}
         onView={setView}
         onOpenConversation={openConversation}
+        onForget={() => setConversationId(undefined)}
         onClose={close}
       />
       <button
@@ -76,10 +76,12 @@ type PanelProps = {
   conversationId: string | undefined;
   onView(view: "chat" | "history"): void;
   onOpenConversation(id: string | undefined): void;
+  /** La conversazione aperta è stata eliminata: si resta nello storico, la prossima domanda ne apre una nuova. */
+  onForget(): void;
   onClose(): void;
 };
 
-function Panel({ api, open, view, conversationId, onView, onOpenConversation, onClose }: PanelProps) {
+function Panel({ api, open, view, conversationId, onView, onOpenConversation, onForget, onClose }: PanelProps) {
   const { venues } = useOwnerVenues();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -145,7 +147,15 @@ function Panel({ api, open, view, conversationId, onView, onOpenConversation, on
       </header>
 
       {view === "history" ? (
-        <History api={api} current={conversationId} onOpen={onOpenConversation} />
+        <ConversationList
+          api={api}
+          current={conversationId}
+          onOpen={onOpenConversation}
+          onDeleted={(deleted) => {
+            // Eliminata quella aperta: la prossima domanda inizia una chat nuova.
+            if (deleted === conversationId) onForget();
+          }}
+        />
       ) : (
         <ChatBody chat={chat} isNew={!conversationId} open={open} />
       )}
@@ -289,42 +299,5 @@ function ChatBody({ chat, isNew, open }: { chat: ReturnType<typeof useCopilotCha
         </div>
       </form>
     </>
-  );
-}
-
-function History({ api, current, onOpen }: { api: CopilotApi; current: string | undefined; onOpen(id: string): void }) {
-  const { venues } = useOwnerVenues();
-  const query = useQuery({ queryKey: conversationsKey, queryFn: () => api.listConversations() });
-  const venueName = new Map(venues.map((v) => [v.id, v.name]));
-
-  if (query.isPending) return <Spinner label="Carico le conversazioni…" />;
-  if (query.isError) return <p className="p-6 text-center text-sm text-t3">{copilotErrorMessage(query.error)}</p>;
-  if (query.data.length === 0) {
-    return <p className="p-6 text-center text-sm text-t3">Ancora nessuna conversazione. Le trovi qui per 90 giorni.</p>;
-  }
-
-  return (
-    <ul className="min-h-0 flex-1 divide-y divide-border-2 overflow-y-auto">
-      {query.data.map((c) => (
-        <li key={c.id}>
-          <button
-            type="button"
-            onClick={() => onOpen(c.id)}
-            aria-current={c.id === current ? "true" : undefined}
-            className={cn(
-              "focus-gold block w-full px-4 py-3 text-left transition hover:bg-bg-2",
-              c.id === current && "bg-gold/8",
-            )}
-          >
-            <span className="block truncate text-sm text-t1">{conversationTitle(c.title)}</span>
-            <span className="block text-xs text-t3">
-              {[venues.length > 1 ? venueName.get(c.venueId) : null, conversationDateLabel(c.lastMessageAt)]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }

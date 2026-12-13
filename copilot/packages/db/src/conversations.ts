@@ -23,7 +23,7 @@ export interface StoredMessage {
   createdAt: string;
 }
 
-export type ConversationErrorCode = "not_allowed" | "workspace_read_only";
+export type ConversationErrorCode = "not_allowed" | "workspace_read_only" | "not_found";
 
 /** Il database ha detto no: sede non gestita, chat non tua, azienda in sola lettura. */
 export class ConversationError extends Error {
@@ -42,10 +42,12 @@ export interface ConversationStore {
   /** Gli ultimi `limit` messaggi, dal più vecchio al più nuovo. */
   messages(id: string, limit: number): Promise<StoredMessage[]>;
   addMessage(id: string, role: MessageRole, content: string, status?: MessageStatus): Promise<string>;
+  /** Elimina una MIA conversazione, con i messaggi. not_found se non c'è o non è mia. */
+  remove(id: string): Promise<void>;
 }
 
 function fail(error: { message: string }): never {
-  if (error.message === "not_allowed" || error.message === "workspace_read_only") {
+  if (error.message === "not_allowed" || error.message === "workspace_read_only" || error.message === "not_found") {
     throw new ConversationError(error.message);
   }
   throw new Error(`Supabase: ${error.message}`);
@@ -128,6 +130,11 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
       });
       if (error) fail(error);
       return data as string;
+    },
+
+    async remove(id) {
+      const { error } = await supabase.rpc("delete_copilot_conversation", { p_conversation: id });
+      if (error) fail(error);
     },
   };
 }

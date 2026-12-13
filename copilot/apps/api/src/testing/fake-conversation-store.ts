@@ -28,6 +28,9 @@ export function fakeConversationStore(owned: Conversation[] = []) {
       messages.push(message);
       return message.id;
     },
+    async remove(id) {
+      if (!conversations.delete(id)) throw new ConversationError("not_found");
+    },
   };
   return { store, messages };
 }

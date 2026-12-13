@@ -28,6 +28,16 @@ describe("createCopilotApi", () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ venueId: "v-1" });
   });
 
+  it("elimina una conversazione con DELETE", async () => {
+    const { api, calls } = apiAnswering(() => new Response(null, { status: 204 }));
+    await api.deleteConversation("conv-1");
+    expect(calls[0]?.url).toBe("http://localhost:3100/copilot/conversations/conv-1");
+    expect(calls[0]?.init.method).toBe("DELETE");
+    await expect(apiAnswering(json(404, { error: "not_found" })).api.deleteConversation("x")).rejects.toEqual(
+      new CopilotApiError("not_found"),
+    );
+  });
+
   it("senza sessione non chiama nemmeno il server", async () => {
     const { api, calls } = apiAnswering(json(201, {}), null);
     await expect(api.createConversation("v-1")).rejects.toEqual(new CopilotApiError("unauthorized"));
