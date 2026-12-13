@@ -4,7 +4,18 @@ import { createChatModel, loadLlmConfig } from "./model.js";
 
 describe("loadLlmConfig", () => {
   it("senza impostazioni usa Ollama in locale, come in sviluppo", () => {
-    expect(loadLlmConfig({})).toEqual({ provider: "ollama", model: "qwen3:8b", baseUrl: "http://localhost:11434", think: false });
+    expect(loadLlmConfig({})).toEqual({
+      provider: "ollama",
+      model: "qwen3:8b",
+      baseUrl: "http://localhost:11434",
+      numCtx: 16_384,
+      think: false,
+    });
+  });
+
+  it("il contesto è grande abbastanza per prompt e strumenti; si cambia con OLLAMA_NUM_CTX", () => {
+    expect(loadLlmConfig({ OLLAMA_NUM_CTX: "32768" })).toMatchObject({ numCtx: 32768 });
+    expect(() => loadLlmConfig({ OLLAMA_NUM_CTX: "1000" })).toThrow("OLLAMA_NUM_CTX");
   });
 
   it("OLLAMA_THINK decide il ragionamento; con un altro modello e senza la variabile non si passa", () => {
@@ -36,15 +47,16 @@ describe("loadLlmConfig", () => {
 
 describe("createChatModel", () => {
   it("con Ollama crea un ChatOllama con il modello scelto", () => {
-    const model = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434" });
+    const model = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434", numCtx: 16_384 });
     expect(model).toBeInstanceOf(ChatOllama);
     expect((model as ChatOllama).model).toBe("qwen2.5:7b");
+    expect((model as ChatOllama).numCtx).toBe(16_384);
   });
 
   it("passa think solo se è impostato", () => {
-    const thinking = createChatModel({ provider: "ollama", model: "qwen3:8b", baseUrl: "http://localhost:11434", think: false });
+    const thinking = createChatModel({ provider: "ollama", model: "qwen3:8b", baseUrl: "http://localhost:11434", numCtx: 16_384, think: false });
     expect((thinking as ChatOllama).think).toBe(false);
-    const plain = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434" });
+    const plain = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434", numCtx: 16_384 });
     expect((plain as ChatOllama).think).toBeUndefined();
   });
 

@@ -25,7 +25,7 @@ export function ChatMessageRow({ message, activity }: { message: ChatMessage; ac
         ) : null}
         {message.status === "streaming" ? (
           // Una riga sola che cambia: lo screen reader la legge senza rileggere tutto.
-          <p aria-live="polite" className={cn("text-xs text-t3", message.content && "mt-2")}>
+          <p aria-live="polite" className={cn("copilot-shimmer-text w-fit text-xs", message.content && "mt-2")}>
             {activity ? `${activity}…` : waiting ? "Ci penso…" : null}
           </p>
         ) : null}

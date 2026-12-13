@@ -7,11 +7,20 @@ import { ChatOllama } from "@langchain/ollama";
 export type LlmProvider = "ollama" | "bedrock";
 
 export type LlmConfig =
-  | { provider: "ollama"; model: string; baseUrl: string; think?: boolean }
+  | { provider: "ollama"; model: string; baseUrl: string; think?: boolean; numCtx: number }
   | { provider: "bedrock"; model: string; region: string };
 
 /** Il modello di sviluppo: chiama gli strumenti in modo affidabile anche nelle domande successive. */
 export const DEFAULT_OLLAMA_MODEL = "qwen3:8b";
+
+/**
+ * Quanti token vede il modello. Il default di Ollama (4096) è troppo poco: prompt + 10
+ * strumenti sono già ~4000 token, e Ollama taglia DALL'INIZIO, cioè proprio il prompt di
+ * sistema (sede, date calcolate, regole). Il modello allora chiedeva «l'id della sede» e
+ * scriveva le chiamate agli strumenti come testo. qwen3:8b regge 32k; 16k basta e costa
+ * meno memoria.
+ */
+export const DEFAULT_OLLAMA_NUM_CTX = 16_384;
 
 export function loadLlmConfig(env: NodeJS.ProcessEnv = process.env): LlmConfig {
   const provider = env.LLM_PROVIDER ?? "ollama";
@@ -23,10 +32,13 @@ export function loadLlmConfig(env: NodeJS.ProcessEnv = process.env): LlmConfig {
     const model = env.OLLAMA_MODEL ?? DEFAULT_OLLAMA_MODEL;
     const think =
       env.OLLAMA_THINK !== undefined ? env.OLLAMA_THINK === "true" : env.OLLAMA_MODEL === undefined ? false : undefined;
+    const numCtx = Number(env.OLLAMA_NUM_CTX ?? DEFAULT_OLLAMA_NUM_CTX);
+    if (!Number.isInteger(numCtx) || numCtx < 2048) throw new Error(`OLLAMA_NUM_CTX non valido: ${env.OLLAMA_NUM_CTX}`);
     return {
       provider,
       model,
       baseUrl: env.OLLAMA_BASE_URL ?? "http://localhost:11434",
+      numCtx,
       ...(think === undefined ? {} : { think }),
     };
   }
@@ -46,6 +58,7 @@ export function createChatModel(config: LlmConfig): BaseChatModel {
         model: config.model,
         baseUrl: config.baseUrl,
         temperature: 0,
+        numCtx: config.numCtx,
         ...(config.think === undefined ? {} : { think: config.think }),
       });
     case "bedrock":

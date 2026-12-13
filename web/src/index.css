@@ -203,6 +203,41 @@
 }
 
 /*
+ * Il Copilot sta lavorando («Ci penso…», «Controllo le assenze…»): una luce passa
+ * sul testo, come uno skeleton. Con il movimento ridotto resta fermo.
+ */
+.copilot-shimmer-text {
+  background: linear-gradient(
+      90deg,
+      var(--color-t3) 0%,
+      var(--color-t3) 35%,
+      var(--color-t1) 50%,
+      var(--color-t3) 65%,
+      var(--color-t3) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: copilot-shimmer 1.8s linear infinite;
+}
+@keyframes copilot-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .copilot-shimmer-text {
+    animation: none;
+    color: var(--color-t3);
+    background: none;
+  }
+}
+
+/*
  * Il riempimento automatico di Chrome e Safari colora i campi di grigio-blu o di
  * giallo, fuori palette. Il fondo del browser non si sovrascrive (è
  * `!important` nel foglio del browser), quindi lo si fa arrivare dopo un'eternità

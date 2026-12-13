@@ -42,6 +42,21 @@ export function dateRanges(todayIso: string) {
   };
 }
 
+const WEEKDAY = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/**
+ * I giorni da ieri a tra due settimane, con il nome: «sabato» e «sabato prossimo» si
+ * leggono qui invece di contarli. Il modello piccolo chiamava «sabato» un venerdì.
+ */
+export function dayList(todayIso: string): { label: string; iso: string; when: string }[] {
+  const t = Date.parse(`${todayIso}T00:00:00Z`);
+  return Array.from({ length: 16 }, (_, i) => {
+    const iso = isoAt(t + (i - 1) * DAY_MS);
+    const when = i === 0 ? "ieri" : i === 1 ? "oggi" : i === 2 ? "domani" : "";
+    return { label: WEEKDAY.format(new Date(`${iso}T00:00:00Z`)), iso, when };
+  });
+}
+
 export interface PromptContext {
   /** La sede su cui è aperta la conversazione. */
   venueId?: string;
@@ -81,6 +96,11 @@ Date già calcolate
 - questo mese: dal ${r.thisMonth.from} al ${r.thisMonth.to}
 - il mese scorso: dal ${r.lastMonth.from} al ${r.lastMonth.to}
 - gli ultimi 12 mesi: dal ${r.lastYear.from} al ${r.lastYear.to} (per «mai», «di solito», «ultimamente»)
+
+I giorni (un giorno della settimana senza data, come «sabato» o «questo sabato», è il primo di questo elenco da oggi in poi; «sabato prossimo» è quello dopo)
+${dayList(iso)
+  .map((d) => `- ${d.label}${d.when ? ` (${d.when})` : ""}: ${d.iso}`)
+  .join("\n")}
 
 Come scrivi
 - Non annunciare cosa stai per fare («vado a controllare»): usa lo strumento, poi rispondi.

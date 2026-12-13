@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findGlossaryViolations, GLOSSARY_FORBIDDEN } from "./glossary.js";
-import { buildSystemPrompt, dateRanges } from "./prompt.js";
+import { buildSystemPrompt, dateRanges, dayList } from "./prompt.js";
 
 describe("buildSystemPrompt", () => {
   it("dice al modello che giorno è, nel fuso italiano", () => {
@@ -78,5 +78,19 @@ describe("dateRanges", () => {
   it("mesi a cavallo dell'anno", () => {
     expect(dateRanges("2027-01-15").lastMonth).toEqual({ from: "2026-12-01", to: "2026-12-31" });
     expect(dateRanges("2027-02-10").thisMonth).toEqual({ from: "2027-02-01", to: "2027-02-28" });
+  });
+});
+
+describe("dayList", () => {
+  it("da ieri a tra due settimane, con il nome del giorno giusto", () => {
+    const days = dayList("2026-12-13"); // domenica
+    expect(days[0]).toEqual({ label: "sabato 12 dicembre", iso: "2026-12-12", when: "ieri" });
+    expect(days[1]).toMatchObject({ label: "domenica 13 dicembre", when: "oggi" });
+    expect(days.find((d) => d.label.startsWith("sabato") && d.when === "")?.iso).toBe("2026-12-19");
+    expect(days).toHaveLength(16);
+  });
+
+  it("finisce nel prompt", () => {
+    expect(buildSystemPrompt(new Date("2026-12-13T10:00:00Z"))).toContain("- sabato 19 dicembre: 2026-12-19");
   });
 });
