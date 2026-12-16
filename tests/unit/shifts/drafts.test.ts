@@ -14,6 +14,8 @@ import {
   publishTitle,
   otherDraftsText,
   publishCta,
+  publishOneMessage,
+  publishRecipients,
   publishedToast,
   summarizeDrafts,
 } from "@/features/shifts/drafts";
@@ -253,5 +255,58 @@ describe("nessuno da avvisare, con il motivo", () => {
   });
   it("server vecchio senza i dettagli: frase neutra", () => {
     expect(nobodyToNotifyText({})).toBe("Nessuno da avvisare.");
+  });
+});
+
+describe("pubblicare un turno solo", () => {
+  const row = (
+    venue_member_id: string,
+    waiter_id: string | null,
+    status = "confirmed"
+  ) => ({ venue_member_id, status, staff_member: { waiter_id } });
+  const mine = new Set(["io"]);
+
+  it("avvisa gli assegnati attivi con account, mai chi pubblica", () => {
+    expect(
+      publishRecipients(
+        [
+          row("io", "u-io"),
+          row("a", "u-a", "assigned"),
+          row("b", null),
+          row("c", "u-c", "declined"),
+        ],
+        mine
+      )
+    ).toEqual({ people: 1, assignees: 3, self: true });
+  });
+
+  it("dice quante persone ricevono la notifica", () => {
+    expect(publishOneMessage({ people: 1, assignees: 1, self: false })).toBe(
+      "Il team potrà vederlo e 1 persona riceve la notifica."
+    );
+    expect(publishOneMessage({ people: 2, assignees: 3, self: true })).toBe(
+      "Il team potrà vederlo e 2 persone ricevono la notifica."
+    );
+  });
+
+  it("senza nessuno da avvisare dice il motivo", () => {
+    expect(publishOneMessage({ people: 0, assignees: 0, self: false })).toContain(
+      "non c'è ancora nessuno"
+    );
+    expect(publishOneMessage({ people: 0, assignees: 1, self: true })).toContain(
+      "ci sei solo tu"
+    );
+    expect(publishOneMessage({ people: 0, assignees: 2, self: true })).toContain(
+      "a parte te"
+    );
+    expect(publishOneMessage({ people: 0, assignees: 1, self: false })).toContain(
+      "non ha ancora l'app collegata"
+    );
+  });
+
+  it("persone non caricate: frase senza numeri", () => {
+    expect(publishOneMessage(null)).toBe(
+      "Il team potrà vederlo e chi è assegnato riceve la notifica."
+    );
   });
 });

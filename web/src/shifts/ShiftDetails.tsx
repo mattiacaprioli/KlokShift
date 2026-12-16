@@ -8,10 +8,13 @@ import { absenceForShift } from "@/features/absences/conflicts";
 import { useAbsenceAvailability } from "@/features/absences/hooks";
 import { absenceCellLabel } from "@/features/absences/labels";
 import {
+  usePublishShifts,
   useRecordDraftAsDone,
   useShiftAssignments,
   useShiftRoleRequirements,
 } from "@/features/assignments/hooks";
+import { useMyRosterIds } from "@/features/assignments/useMyRoster";
+import type { AssignmentWithStaff } from "@/features/assignments/api";
 import { computeCoverage } from "@/features/assignments/coverage";
 import {
   ASSIGNMENT_STATUS_LABEL,
@@ -29,12 +32,19 @@ import {
   DRAFT_LABEL,
   DRAFT_SILENT_LINE,
   EXPIRED_DRAFT_LABEL,
+  PUBLISH_ONE,
+  PUBLISH_ONE_ERROR,
+  PUBLISH_ONE_SKIPPED,
+  PUBLISH_ONE_TITLE,
   RECORD_DRAFT,
   RECORD_DRAFT_DONE_TOAST,
   RECORD_DRAFT_MESSAGE,
   RECORD_DRAFT_TITLE,
   isDraft,
   isExpiredDraft,
+  publishOneMessage,
+  publishRecipients,
+  publishedToast,
 } from "@/features/shifts/drafts";
 import { moveImpactWindow } from "@/features/shifts/moveImpact";
 import type { Shift } from "@/features/shifts/api";
@@ -80,7 +90,8 @@ export function ShiftDetails({
   onEdit: () => void;
   onClose: () => void;
 }) {
-  const { can, isMultiVenue, venueById, venues } = useOwnerVenues();
+  const { can, canUseOperations, isMultiVenue, venueById, venues } =
+    useOwnerVenues();
   const now = useNow();
   const assignmentsQuery = useShiftAssignments(shift.id);
   const roleReqsQuery = useShiftRoleRequirements(shift.id);
@@ -110,6 +121,9 @@ export function ShiftDetails({
   const [confirming, setConfirming] = useState<"cancel" | "delete" | null>(null);
   const draft = isDraft(shift);
   const expiredDraft = isExpiredDraft(shift, now);
+  // Come «Pubblica turno» nel dettaglio dell'app; `canEdit` esclude già i turni
+  // finiti, annullati e fuori turno. Il database ricontrolla.
+  const canPublish = draft && canEdit && canUseOperations;
   // Una bozza finita non è mai partita: si elimina (chi gestisce i turni) o si
   // registra come fatta (chi ha «Ore»).
   const canDeleteDraft = canManage && draft && !cancelled && !shift.unplanned;
@@ -376,8 +390,16 @@ export function ShiftDetails({
 
       {canEdit || canRecordDraft ? (
         <footer className="flex flex-wrap gap-2 border-t border-border-2 px-6 py-4">
+          {canPublish ? (
+            <PublishDraftButton
+              shift={shift}
+              assignments={assignmentsQuery.data}
+              loading={assignmentsQuery.isPending}
+              onDone={onClose}
+            />
+          ) : null}
           {canEdit ? (
-            <Button variant="gold" onClick={onEdit}>
+            <Button variant={canPublish ? undefined : "gold"} onClick={onEdit}>
               Modifica
             </Button>
           ) : null}
@@ -557,6 +579,72 @@ function DeleteDraftDialog({
         })
       }
     />
+  );
+}
+
+/**
+ * Pubblica questa bozza sola, senza passare dal periodo del Planning. Alla fine
+ * il pannello si chiude: `shift` è una copia e resterebbe «Bozza».
+ */
+function PublishDraftButton({
+  shift,
+  assignments,
+  loading,
+  onDone,
+}: {
+  shift: Shift;
+  /** Assente se le persone non si sono caricate: la domanda resta generica. */
+  assignments: AssignmentWithStaff[] | undefined;
+  loading: boolean;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const publish = usePublishShifts();
+  const myRoster = useMyRosterIds();
+  const [asking, setAsking] = useState(false);
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="gold"
+        onClick={() => setAsking(true)}
+        disabled={loading || publish.isPending}
+      >
+        {PUBLISH_ONE}
+      </Button>
+      {asking ? (
+        <ConfirmDialog
+          title={PUBLISH_ONE_TITLE}
+          message={publishOneMessage(
+            assignments ? publishRecipients(assignments, myRoster) : null
+          )}
+          confirmLabel={PUBLISH_ONE}
+          cancelLabel="Indietro"
+          pending={publish.isPending}
+          onCancel={() => setAsking(false)}
+          onConfirm={() =>
+            publish.mutate(
+              { shiftIds: [shift.id], notify: true },
+              {
+                onSuccess: (result) => {
+                  if (result.published === 0) {
+                    toast.show(PUBLISH_ONE_SKIPPED, "error");
+                  } else {
+                    toast.show(publishedToast(result.published));
+                  }
+                  onDone();
+                },
+                onError: (e) => {
+                  toast.show(userErrorMessage(e, PUBLISH_ONE_ERROR), "error");
+                  setAsking(false);
+                },
+              }
+            )
+          }
+        />
+      ) : null}
+    </>
   );
 }
 

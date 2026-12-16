@@ -220,6 +220,58 @@ export function publishTitle(period: "week" | "month"): string {
   return period === "week" ? "Pubblica la settimana" : "Pubblica il mese";
 }
 
+export const PUBLISH_ONE = "Pubblica turno";
+export const PUBLISH_ONE_TITLE = "Pubblicare il turno?";
+export const PUBLISH_ONE_ERROR = "Impossibile pubblicare il turno.";
+/** Il server salta in silenzio ciò che non è più pubblicabile: va detto. */
+export const PUBLISH_ONE_SKIPPED =
+  "Il turno non si può più pubblicare: è già pubblicato o è finito.";
+
+/**
+ * Chi c'è in una bozza e chi verrebbe avvisato pubblicandola da sola. Gemello
+ * **manuale** della select di `publish_shifts`: assegnati attivi con account,
+ * mai chi pubblica (`mine` sono le sue righe di organico).
+ */
+export function publishRecipients(
+  rows: {
+    status: string;
+    venue_member_id: string;
+    staff_member: { waiter_id: string | null } | null;
+  }[],
+  mine: ReadonlySet<string>
+): { people: number; assignees: number; self: boolean } {
+  const active = rows.filter(
+    (r) => r.status === "assigned" || r.status === "confirmed"
+  );
+  const others = active.filter((r) => !mine.has(r.venue_member_id));
+  return {
+    people: others.filter((r) => !!r.staff_member?.waiter_id).length,
+    assignees: active.length,
+    self: others.length < active.length,
+  };
+}
+
+/** La domanda prima di pubblicare un turno solo. Null: persone non caricate. */
+export function publishOneMessage(
+  r: { people: number; assignees: number; self: boolean } | null
+): string {
+  if (!r) return "Il team potrà vederlo e chi è assegnato riceve la notifica.";
+  if (r.people > 0) {
+    return `Il team potrà vederlo e ${
+      r.people === 1 ? "1 persona riceve" : `${r.people} persone ricevono`
+    } la notifica.`;
+  }
+  const why =
+    r.assignees === 0
+      ? "nel turno non c'è ancora nessuno."
+      : r.self && r.assignees === 1
+        ? "nel turno ci sei solo tu, e chi pubblica non riceve la notifica."
+        : r.self
+          ? "a parte te, chi è nel turno non ha ancora l'app collegata."
+          : "chi è nel turno non ha ancora l'app collegata.";
+  return `Il team potrà vederlo. Nessuno da avvisare: ${why}`;
+}
+
 /** Accanto al numero grande: «5 turni in bozza». */
 export function draftsCountLabel(count: number): string {
   return count === 1 ? "turno in bozza" : "turni in bozza";

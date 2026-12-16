@@ -301,7 +301,14 @@ export function usePublishShifts() {
   return useMutation({
     mutationFn: (vars: { shiftIds: string[]; notify: boolean }) =>
       publishShifts(vars.shiftIds, vars.notify),
-    onSuccess: () => invalidateAfterShiftWrite(qc),
+    onSuccess: (_result, vars) => {
+      invalidateAfterShiftWrite(qc);
+      // Il dettaglio non sta fra i prefissi comuni: senza, la scheda del turno
+      // da cui si pubblica resterebbe «Bozza».
+      for (const id of vars.shiftIds) {
+        qc.invalidateQueries({ queryKey: qk.shifts.detail(id) });
+      }
+    },
   });
 }
 
