@@ -46,18 +46,26 @@ import {
   DRAFT_EXPIRED_NOTE,
   DRAFT_LABEL,
   EXPIRED_DRAFT_LABEL,
+  PUBLISH_ONE,
+  PUBLISH_ONE_ERROR,
+  PUBLISH_ONE_SKIPPED,
+  PUBLISH_ONE_TITLE,
   RECORD_DRAFT,
   RECORD_DRAFT_DONE_TOAST,
   RECORD_DRAFT_MESSAGE,
   RECORD_DRAFT_TITLE,
   isDraft,
   isExpiredDraft,
+  publishOneMessage,
+  publishRecipients,
+  publishedToast,
 } from "@/features/shifts/drafts";
 import { RECORDED_LABEL, isRecordedShift } from "@/features/shifts/recorded";
 import { ADD_WORKER_LABEL } from "@/features/assignments/addWorker";
 import { AddShiftWorkerModal } from "@/features/assignments/AddShiftWorkerModal";
 import { useStartConversation } from "@/features/chat/hooks";
 import {
+  usePublishShifts,
   useRecordDraftAsDone,
   useSetAssignmentPresence,
   useShiftAssignments,
@@ -473,13 +481,16 @@ export default function ShiftDetailScreen() {
   const statusMutation = useUpdateShiftStatus(id);
   const deleteMutation = useDeleteShift(id);
   const recordDraft = useRecordDraftAsDone();
+  const publish = usePublishShifts();
+  const [publishVisible, setPublishVisible] = useState(false);
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [recordVisible, setRecordVisible] = useState(false);
   const approveRegular = useApproveClockRecords();
   const busy =
     statusMutation.isPending ||
     deleteMutation.isPending ||
-    recordDraft.isPending;
+    recordDraft.isPending ||
+    publish.isPending;
   const [cancelVisible, setCancelVisible] = useState(false);
   const [restoreVisible, setRestoreVisible] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -514,6 +525,23 @@ export default function ShiftDetailScreen() {
         toast.show(userErrorMessage(e, "Operazione non riuscita."), "error");
       },
     });
+  }
+
+  function onPublish() {
+    publish.mutate(
+      { shiftIds: [id], notify: true },
+      {
+        onSuccess: (result) => {
+          setPublishVisible(false);
+          if (result.published === 0) toast.show(PUBLISH_ONE_SKIPPED, "error");
+          else toast.show(publishedToast(result.published));
+        },
+        onError: (e) => {
+          setPublishVisible(false);
+          toast.show(userErrorMessage(e, PUBLISH_ONE_ERROR), "error");
+        },
+      }
+    );
   }
 
   function onRecordDraft() {
@@ -620,6 +648,15 @@ export default function ShiftDetailScreen() {
   // Una bozza già finita non ha presenze: nessuno l'ha mai vista, e le azioni
   // sulle ore (presenze, timbrature, sostituti) il database le rifiuta.
   const presenceMode = isPast && !isDraft(shift);
+  // Il promemoria «Turni da pubblicare» porta qui: deve potersi fare da qui.
+  // Stesso permesso di «Pubblica» in Turni; il database lo ricontrolla.
+  const canPublish =
+    isDraft(shift) &&
+    !isExpiredDraft(shift) &&
+    !shift.unplanned &&
+    shift.status !== "cancelled" &&
+    canUseOperations &&
+    can(shift.venue_id, "can_manage_shifts");
   // A turno in corso chi gestisce vede chi è entrato: le timbrature le legge
   // chi ha Turni o Ore (la RLS), per gli altri l'assenza sembrerebbe un ritardo.
   const showLiveClock =
@@ -782,6 +819,14 @@ export default function ShiftDetailScreen() {
             si capiva cosa facesse. La dashboard non l'ha mai avuto. I turni
             chiusi prima restano riapribili. */}
         <View className="mt-6 gap-2.5">
+          {canPublish ? (
+            <GoldButton
+              label={PUBLISH_ONE}
+              disabled={busy || assignmentsQuery.isPending}
+              onPress={() => setPublishVisible(true)}
+            />
+          ) : null}
+
           {!isPast && !shift.unplanned && shift.status !== "cancelled" ? (
             <Pressable
               disabled={busy}
@@ -971,6 +1016,21 @@ export default function ShiftDetailScreen() {
           onClose={() => setAddingWorker(false)}
         />
       ) : null}
+
+      <ConfirmModal
+        visible={publishVisible}
+        title={PUBLISH_ONE_TITLE}
+        message={publishOneMessage(
+          assignmentsQuery.data
+            ? publishRecipients(assignmentsQuery.data, myRoster)
+            : null
+        )}
+        confirmLabel={PUBLISH_ONE}
+        cancelLabel="Indietro"
+        pending={publish.isPending}
+        onConfirm={onPublish}
+        onCancel={() => setPublishVisible(false)}
+      />
 
       <ConfirmModal
         visible={deleteVisible}
