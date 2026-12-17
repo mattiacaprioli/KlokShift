@@ -90,7 +90,16 @@ export function dayMentioned(text: string, todayIso: string): string | null {
   if (/\bdopodomani\b/.test(t)) return iso(parse(todayIso) + 2 * DAY_MS);
   if (/\bdomani\b/.test(t)) return iso(parse(todayIso) + DAY_MS);
   if (/\bieri\b/.test(t)) return iso(parse(todayIso) - DAY_MS);
-  if (/\boggi\b/.test(t)) return todayIso;
+  if (/\b(oggi|stasera|stamattina|stamani|stanotte)\b/.test(t)) return todayIso;
+  // «sabato 26», «il 26», «del 24»: il numero del giorno, senza mese, è il prossimo con quel numero.
+  const numbered = t.match(/\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|il|del|dal)\s+(\d{1,2})\b(?!\s*[:.]\d)/);
+  if (numbered) {
+    const n = Number(numbered[1]);
+    for (let i = 0; i < 62 && n >= 1 && n <= 31; i++) {
+      const day = iso(parse(todayIso) + i * DAY_MS);
+      if (Number(day.slice(8)) === n) return day;
+    }
+  }
   const days = [...daysMentioned(text)];
   if (days.length !== 1) return null;
   const weekday = days[0]!;

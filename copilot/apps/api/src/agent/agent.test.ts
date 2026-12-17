@@ -2,7 +2,8 @@ import { tool } from "@langchain/core/tools";
 import { AIMessage, createAgent, createMiddleware, FakeToolCallingModel, ToolMessage } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createCopilotAgent, MAX_TOOL_CALLS, shiftWasSaid, toolResultToText } from "./agent.js";
+import { asksSingleShiftChange, createCopilotAgent, MAX_TOOL_CALLS, shiftWasSaid, toolResultToText } from "./agent.js";
+import { dayPartMentioned, inPart } from "./daypart.js";
 
 // Un tool finto con lo stesso nome che avrà quello vero (prefisso "klokshift_" dall'adapter MCP).
 const calls: string[] = [];
@@ -152,4 +153,26 @@ describe("shiftWasSaid", () => {
     ["18:30", "turno 18.30", true],
     ["Cena", "metti Carlo lunedì", false],
   ])("%s in «%s» → %s", (shift, text, expected) => expect(shiftWasSaid(shift, text)).toBe(expected));
+});
+
+describe("richieste che si fanno in Turni", () => {
+  it.each([
+    ["Aggiungi un turno di pranzo lunedì 21 dalle 12 alle 15", true],
+    ["Sposta la cena di venerdì alle 19", true],
+    ["Pubblica i turni della prossima settimana", true],
+    ["Prepara i turni della prossima settimana", false],
+    ["Aggiungi alla bozza Paolo lunedì", false],
+    ["Crea i turni dai modelli", false],
+  ])("%s → %s", (text, expected) => expect(asksSingleShiftChange(text)).toBe(expected));
+});
+
+describe("parte del giorno", () => {
+  it("stasera = dalle 17, stamattina = prima delle 12", () => {
+    expect(dayPartMentioned("Chi lavora stasera?")).toBe("sera");
+    expect(dayPartMentioned("chi c'è stamattina")).toBe("mattina");
+    expect(dayPartMentioned("chi lavora oggi")).toBeNull();
+    expect(inPart("18:00:00", "sera")).toBe(true);
+    expect(inPart("11:00:00", "sera")).toBe(false);
+    expect(inPart("09:00:00", "mattina")).toBe(true);
+  });
 });

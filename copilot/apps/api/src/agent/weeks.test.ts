@@ -41,6 +41,7 @@ describe("dayMentioned", () => {
     ["e domenica?", "2026-12-20"],
     ["Chi lavora domani a pranzo?", "2026-12-17"],
     ["chi lavora oggi", "2026-12-16"],
+    ["chi lavora stasera?", "2026-12-16"],
     ["chi c'era ieri", "2026-12-15"],
     ["mercoledì", "2026-12-16"],
     ["lunedì", "2026-12-21"],
@@ -48,6 +49,10 @@ describe("dayMentioned", () => {
     ["lunedì della prossima settimana", "2026-12-21"],
     ["martedì di questa settimana", "2026-12-15"],
     ["sabato 19 dicembre", null],
+    ["Che turni ci sono sabato 26?", "2026-12-26"],
+    ["chi lavora il 24?", "2026-12-24"],
+    ["chi lavora il 3?", "2027-01-03"],
+    ["il turno delle 11:00", null],
     ["sabato e domenica", null],
     ["la prossima settimana", null],
   ])("%s → %s", (text, expected) => expect(dayMentioned(text, WED)).toBe(expected));

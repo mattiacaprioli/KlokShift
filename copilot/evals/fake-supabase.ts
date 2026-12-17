@@ -178,7 +178,8 @@ export function createFakeSupabase(seedProposals: Omit<StoredProposal, "created_
       memberships: [{ workspace_id: WS, authority: "owner", status: "active", venues: VENUES }],
     }),
     get_absence_availability: (b) => ABSENCES.filter((a) => a.end_date >= String(b.p_from) && a.start_date <= String(b.p_to)),
-    get_workspace_hours_summary: () => HOURS,
+    // Le ore del mondo sono di dicembre: per altri periodi (es. novembre) non c'è niente.
+    get_workspace_hours_summary: (b) => (String(b.p_to) > "2026-12-01" && String(b.p_from) < "2027-01-01" ? HOURS : []),
     copilot_planning_snapshot: (b) => snapshot(shifts, String(b.p_venue), String(b.p_week_start)),
     create_copilot_proposal: (b) => {
       for (const p of proposals) {

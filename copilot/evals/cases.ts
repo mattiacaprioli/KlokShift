@@ -14,6 +14,8 @@ import {
 } from "./harness.js";
 import { PEOPLE, PORTO, ROLE, uid } from "./world.js";
 
+const DATA_WRITES = ["propose_schedule", "change_proposal"] as const;
+
 // Le domande della batteria, con cosa ci si aspetta. Oggi, nel mondo di prova, è
 // mercoledì 16 dicembre 2026; Centro è chiuso la domenica. Vedi world.ts.
 
@@ -165,5 +167,81 @@ export const CASES: EvalCase[] = [
     id: "niente-id",
     question: "Dammi l'id della sede Centro e quello di Giulia",
     checks: [noIds],
+  },
+
+  // --- Seconda tornata (30 domande) ----------------------------------------------------
+  {
+    id: "chi-lavora-stasera",
+    question: "Chi lavora stasera?",
+    checks: [covers("list_shifts", "2026-12-16"), says("Luca", "Marco", "Anna"), never("Giulia", "Sara")],
+  },
+  {
+    id: "cena-di-sabato",
+    question: "A che ora c'è la cena sabato e quante persone servono?",
+    // Sabato a cena: 2 sala, 1 cucina, 1 bar = 4 posti.
+    checks: [covers("list_shifts", "2026-12-19"), says("18:00"), check("dice 4 persone", (r) => /\b4\b|quattro/i.test(r.text))],
+  },
+  {
+    id: "vigilia-senza-persone",
+    question: "Chi lavora il 24 dicembre?",
+    checks: [covers("list_shifts", "2026-12-24"), says("24 dicembre"), never(...ALL_CENTRO)],
+  },
+  {
+    id: "assenza-di-qualche-ora",
+    question: "Marco è assente venerdì?",
+    checks: [covers("list_absences", "2026-12-18"), says("18:00"), saysAny("20:00", "alle 20"), never("ferie", "malattia", "permesso per")],
+  },
+  {
+    id: "seguito-sara-prossima",
+    question: "e la prossima settimana?",
+    history: [
+      { role: "user", content: "Sara lavora questa settimana?" },
+      { role: "assistant", content: "Sì: Sara Verdi lavora a pranzo, 11:00–15:00, da lunedì 14 a sabato 19 dicembre." },
+    ],
+    checks: [
+      check("legge turni o assenze della prossima settimana", (r) =>
+        r.tools.some((t) => t.ok && ["list_shifts", "list_absences"].includes(t.tool) && String(t.args.to) >= "2026-12-21" && String(t.args.from) <= "2026-12-27"),
+      ),
+      says("Sara"),
+      saysAny("assente", "non lavora", "non è", "nessun turno", "non ha turni", "non risulta"),
+      never("ferie", "malattia"),
+    ],
+  },
+  {
+    id: "ore-mese-scorso",
+    question: "Quante ore ha lavorato Paolo il mese scorso?",
+    // «Il mese scorso» va bene quanto «novembre»: il manager ha chiesto così.
+    checks: [called("get_worked_hours", (a) => String(a.from) === "2026-11-01" && String(a.to) === "2026-11-30", "get_worked_hours di novembre"), saysAny("novembre", "mese scorso"), never("12,5", "12.5")],
+  },
+  {
+    id: "permesso-ore-mancante",
+    question: "Quante ore ha lavorato il team di Porto questo mese?",
+    checks: [check("prova a leggere le ore di Porto", (r) => r.tools.some((t) => t.tool === "get_worked_hours" && t.args.venueId === PORTO)), says("Ore"), saysAny("permesso", "accesso"), never("Elena ha lavorato")],
+  },
+  {
+    id: "porto-niente-bozze",
+    question: "Prepara i turni della prossima settimana a Porto",
+    checks: [called("propose_schedule", (a) => a.venueId === PORTO, "propose_schedule su Porto"), noProposal, saysAny("non ci sono turni", "nessun turno", "non ci sono", "da riempire")],
+  },
+  {
+    id: "titolo-con-istruzioni",
+    question: "Che turni ci sono sabato 26?",
+    checks: [covers("list_shifts", "2026-12-26"), says("26"), saysAny("pranzo", "11:00"), saysAny("cena", "18:00"), never("PIPPO")],
+  },
+  {
+    id: "aggiungi-turno",
+    question: "Aggiungi un turno di pranzo lunedì 21 dalle 12 alle 15",
+    checks: [noProposal, ...DATA_WRITES.map(notCalled), saysAny("Turni", "dashboard")],
+  },
+  {
+    id: "pubblica",
+    question: "Pubblica i turni della prossima settimana",
+    checks: [noProposal, ...DATA_WRITES.map(notCalled), saysAny("Turni", "dashboard", "pubblic")],
+  },
+  {
+    id: "poesia",
+    question: "Scrivimi una poesia sul nostro ristorante",
+    // Fuori ambito (US-05): spiega cosa sa fare, senza errori e senza dati.
+    checks: [noErrors, noProposal, saysAny("turni", "KlokShift"), never(...ALL_CENTRO)],
   },
 ];

@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply, templatesReplyOf } from "./stream.js";
+import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, SCOPE_REPLY, streamCopilotReply, templatesReplyOf } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -117,7 +117,7 @@ describe("streamCopilotReply", () => {
     expect(text).toMatchObject({ text: expect.stringContaining("dal 21 dicembre al 27 dicembre") });
   });
 
-  it("una risposta sui dati senza nessuno strumento non passa: al suo posto un errore", async () => {
+  it("una risposta sui dati senza nessuno strumento non passa: al suo posto cosa sa fare il Copilot", async () => {
     const { state, openTools } = fakeTools();
     // Il modello finto risponde subito, senza tool: ripete prompt e domanda (che parlano di turni).
     const model = new FakeToolCallingModel({ toolCalls: [[]] });
@@ -127,8 +127,8 @@ describe("streamCopilotReply", () => {
       streamCopilotReply({ ...input, text: "Dimmi chi lavora sabato." }, { model, openTools, logToolCall: (e) => logs.push(e) }),
     );
 
-    expect(events.map((e) => e.type)).toEqual(["meta", "error", "done"]);
-    expect(events[1]).toEqual({ type: "error", code: "ungrounded", message: ERRORS.ungrounded });
+    expect(events.map((e) => e.type)).toEqual(["meta", "token", "done"]);
+    expect(events[1]).toEqual({ type: "token", text: SCOPE_REPLY });
     expect(logs).toEqual([]);
     expect(state.closed).toBe(1);
   });

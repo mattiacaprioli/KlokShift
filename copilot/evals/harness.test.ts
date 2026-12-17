@@ -2,7 +2,7 @@ import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { CASES } from "./cases.js";
 import { runCase, type EvalCase } from "./harness.js";
-import { CENTRO } from "./world.js";
+import { CENTRO, PORTO } from "./world.js";
 
 // La batteria gira con un modello vero (`yarn eval`); qui un modello finto, con le
 // chiamate già scritte, controlla che il mondo di prova, il server MCP collegato in
@@ -68,6 +68,15 @@ describe("mondo di prova + server MCP vero", () => {
       scripted({ name: "klokshift_change_proposal", args: { venueId: CENTRO, changes: [{ person: "Paolo", day: "lunedì", replace: "Giulia" }] } }),
     );
     expect(failed).toEqual([]);
+  });
+
+  it("a Porto manca il permesso «Ore»: lo strumento rifiuta, e il caso lo riconosce", async () => {
+    const { result, failed } = await passes(
+      byId("permesso-ore-mancante"),
+      scripted({ name: "klokshift_get_worked_hours", args: { venueId: PORTO, from: "2026-12-01", to: "2026-12-16" } }),
+    );
+    expect(result.tools).toEqual([expect.objectContaining({ tool: "get_worked_hours", ok: false })]);
+    expect(failed).not.toContain("prova a leggere le ore di Porto");
   });
 
   it("i controlli bocciano davvero: una risposta senza strumenti non passa «chi lavora sabato»", async () => {

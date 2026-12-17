@@ -166,6 +166,10 @@ export const ERRORS = {
   empty: "Non sono riuscito a scrivere una risposta. Riprova a chiederla in un altro modo.",
 } as const;
 
+/** Quando il modello risponde a memoria anche al secondo tentativo. */
+export const SCOPE_REPLY =
+  "Su questo non ho dati di KlokShift, quindi non rispondo per non sbagliare. Posso aiutarti con turni, team, assenze, ore e bozze dei turni delle tue sedi: per esempio «Chi lavora sabato?» o «Prepara i turni della prossima settimana».";
+
 /** Il secondo tentativo: la domanda resta quella, si ricorda solo come rispondere. */
 const RETRY_HINT =
   "Per rispondere alla mia domanda leggi ADESSO i dati con lo strumento giusto (se mi riferisco a qualcosa detto prima, usa quello), poi rispondimi in italiano. Non rispondere a memoria e non lasciare la risposta vuota.";
@@ -362,7 +366,9 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       outcome = "empty";
       closed = yield* attempt(RETRY_HINT);
     }
-    if (!closed && outcome === "ungrounded") yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
+    // Ancora a memoria dopo il secondo tentativo: spesso è una domanda fuori ambito (US-05).
+    // Niente errore: si dice cosa sa fare il Copilot, senza nessun dato.
+    if (!closed && outcome === "ungrounded") yield { type: "token", text: SCOPE_REPLY };
     if (!closed && outcome === "empty") yield { type: "error", code: "internal_error", message: ERRORS.empty };
     yield { type: "done" };
   } catch (err) {

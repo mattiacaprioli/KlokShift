@@ -2,6 +2,7 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
 import { daysMentioned, normalize, weekdayOf, type Weekday } from "./days.js";
+import { dayPartFilter } from "./daypart.js";
 import { conversationVenue, type VenueRef } from "./venue.js";
 import { spokenDayGuard, upcomingWeek } from "./weeks.js";
 
@@ -146,6 +147,31 @@ export function spokenShiftGuard(latestUserText: string) {
   });
 }
 
+/** «Aggiungi un turno…», «sposta», «cancella», «pubblica»: cose che si fanno in Turni, non con una bozza. */
+export function asksSingleShiftChange(text: string): boolean {
+  const t = normalize(text);
+  return /\b(aggiung\w*|spost\w*|cancell\w*|elimin\w*|pubblic\w*)\b/.test(t) && !/\b(prepar\w*|bozz\w*|modell\w*)\b/.test(t);
+}
+
+/**
+ * Il modello usava propose_schedule (con un modello inventato) per «aggiungi un turno lunedì».
+ * Non è una bozza della settimana: lo strumento non parte e il modello riceve cosa dire.
+ */
+export function singleShiftGuard(latestUserText: string) {
+  const blocked = asksSingleShiftChange(latestUserText);
+  return createMiddleware({
+    name: "SingleShiftGuard",
+    wrapToolCall: async (request, handler) => {
+      if (!blocked || request.toolCall.name !== PROPOSE_TOOL) return handler(request);
+      return refuse(
+        request,
+        "Il manager chiede di aggiungere, spostare, cancellare o pubblicare un turno: non si fa con una bozza. " +
+          "Non chiamare altri strumenti: rispondigli in una frase che si fa in Turni, nella dashboard.",
+      );
+    },
+  });
+}
+
 /** Una bozza per messaggio: dopo la prima, altre chiamate creerebbero solo versioni nuove della stessa. */
 export function oneProposalPerTurn() {
   let done = false;
@@ -195,6 +221,9 @@ export function createCopilotAgent({
       conversationVenue(venueId, venues, userTexts.at(-1) ?? ""),
       upcomingWeek(today, userTexts.at(-1) ?? ""),
       spokenDayGuard(today, userTexts.at(-1) ?? ""),
+      // Fuori da toolResultToText (più in alto nell'elenco): riceve il risultato già in testo.
+      dayPartFilter(userTexts.at(-1) ?? ""),
+      singleShiftGuard(userTexts.at(-1) ?? ""),
       spokenShiftGuard(userTexts.at(-1) ?? ""),
       toolCallLogger(logToolCall),
       toolResultToText,
