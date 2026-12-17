@@ -273,7 +273,7 @@ Su AWS: ECS Fargate, Secrets Manager (niente Redis: la routine è scartata, ADR-
 | Isolamento | Ogni tool MCP: azienda A non vede B; `scope = selected` non vede altre sedi | Ogni PR |
 | Server MCP | Schemi dei 10 tool, errori come `isError` | Ogni PR |
 | Agente | Scelta dei tool, limiti, "servizio non disponibile" con modello finto | Ogni PR |
-| Eval | 10+ settimane: 0 violazioni R1–R9, % posti coperti, distanza dalle ore da contratto; 30 domande con risposta attesa | Prima di ogni rilascio |
+| Eval | `yarn eval` (`copilot/evals`): domande con risposta attesa su un'azienda di prova, vero server MCP, modello del `.env`; controlla strumenti e argomenti, nomi e date, bozze senza violazioni R1–R9. Da estendere a 30 domande e 10 settimane | Prima e dopo ogni modifica a prompt, strumenti o modello; prima di ogni rilascio |
 | End-to-end | Bozza → apri → approva → assegnazioni nel calendario (Playwright, staging) | Prima di ogni rilascio |
 
 Un rilascio parte solo con eval almeno uguali alla versione precedente.

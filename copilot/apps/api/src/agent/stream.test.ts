@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply } from "./stream.js";
+import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, streamCopilotReply, templatesReplyOf } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -133,6 +133,20 @@ describe("streamCopilotReply", () => {
     expect(state.closed).toBe(1);
   });
 
+  it("risposta a memoria al primo giro: un secondo tentativo, che legge i dati, e la risposta arriva", async () => {
+    const { openTools } = fakeTools();
+    // Primo giro: niente strumenti (risposta a memoria). Secondo: chiama il tool e risponde.
+    const model = new FakeToolCallingModel({ toolCalls: [[], call("c2"), []] });
+
+    const events = await collect(streamCopilotReply({ ...input, text: "Dimmi chi lavora sabato." }, { model, openTools }));
+
+    const types = events.map((e) => e.type);
+    expect(types).toContain("tool_start");
+    expect(types).toContain("token");
+    expect(types).not.toContain("error");
+    expect(types.at(-1)).toBe("done");
+  });
+
   it("ogni tool chiamato finisce nel log, con la conversazione", async () => {
     const { openTools } = fakeTools();
     const model = new FakeToolCallingModel({ toolCalls: [call("c1"), []] });
@@ -223,5 +237,18 @@ describe("changeReplyOf", () => {
   it("senza bozza nuova: niente risposta fissa (risponde il modello)", () => {
     expect(changeReplyOf(JSON.stringify({ proposalId: null }))).toBeNull();
     expect(changeReplyOf("non json")).toBeNull();
+  });
+});
+
+describe("templatesReplyOf", () => {
+  it("elenca i modelli con gli orari e chiede i giorni", () => {
+    const text = templatesReplyOf(JSON.stringify({ templates: [{ name: "Pranzo", startTime: "11:00", endTime: "15:00" }, { name: "Cena" }] }));
+    expect(text).toContain("- **Pranzo** 11:00–15:00");
+    expect(text).toContain("- **Cena**");
+    expect(text).toMatch(/In quali giorni/);
+  });
+  it("senza modelli lo dice; con un risultato strano non risponde", () => {
+    expect(templatesReplyOf(JSON.stringify({ templates: [] }))).toMatch(/non ha modelli/);
+    expect(templatesReplyOf(null)).toBeNull();
   });
 });

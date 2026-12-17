@@ -60,6 +60,9 @@ async function readStaff(supabase: SupabaseClient, venueId: string) {
     }));
 }
 
+/** «Bar», « bar », «Bàr» → «bar». */
+const plainName = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
 /** Giorno dopo `date` (le RPC delle ore vogliono la fine esclusa). */
 function nextDay(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -71,16 +74,24 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
   server.registerTool(
     "list_staff",
     {
-      description: "Le persone attive di una sede, con i ruoli. Le ore da contratto solo a chi ha il permesso «Team».",
-      inputSchema: { venueId: z.uuid() },
+      description:
+        "Le persone attive di una sede, con i ruoli. Con `role` solo chi ha quel ruolo («Chi può fare il bar?» → role: \"Bar\"). Le ore da contratto solo a chi ha il permesso «Team».",
+      inputSchema: {
+        venueId: z.uuid(),
+        role: z.string().min(1).optional().describe("Solo le persone con questo ruolo, per nome (es. «Bar», «Cucina»)."),
+      },
       annotations: { readOnlyHint: true },
     },
-    ({ venueId }) =>
+    ({ venueId, role }) =>
       safely(async () => {
         const withShifts = await getManagedVenues(supabase, "shifts");
         if (!withShifts.some((v) => v.id === venueId)) return fail(NO_VENUE_ACCESS);
 
-        const staff = await readStaff(supabase, venueId);
+        const all = await readStaff(supabase, venueId);
+        // Il filtro per ruolo lo fa il codice: il modello piccolo, davanti all'elenco intero,
+        // metteva al bar anche chi fa solo sala.
+        const wanted = role ? plainName(role) : null;
+        const staff = wanted ? all.filter((p) => p.roles.some((r) => plainName(r.name) === wanted || plainName(r.name).startsWith(wanted))) : all;
 
         // Le ore da contratto sono dati di «Team»: senza quel permesso non si chiedono nemmeno.
         const withTeam = await getManagedVenues(supabase, "staff");
@@ -95,9 +106,12 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
         }
 
         return ok({
+          ...(role ? { role, note: staff.length === 0 ? `Nessuno nella sede ha il ruolo «${role}».` : undefined } : {}),
           staff: staff.map((p) => {
             const hr = contracts.get(p.memberId);
-            return hr ? { ...p, contract: { hours: hr.contract_hours, period: hr.contract_period } } : p;
+            // I ruoli per nome: agli strumenti servono i nomi, non gli id.
+            const person = { ...p, roles: p.roles.map((r) => r.name) };
+            return hr ? { ...person, contract: { hours: hr.contract_hours, period: hr.contract_period } } : person;
           }),
         });
       }),
@@ -166,11 +180,13 @@ export function registerStaffTools(server: McpServer, supabase: SupabaseClient):
         });
         if (error) throw new Error(error.message);
 
+        const rows = (data as HoursRow[]).filter((row) => row.venue_id === venueId);
         return ok({
           from,
           to,
-          people: (data as HoursRow[])
-            .filter((row) => row.venue_id === venueId)
+          // Il totale lo fa il codice: il modello sbagliava la somma (264,5 invece di 269).
+          totalHours: Math.round(rows.reduce((sum, row) => sum + Number(row.hours), 0) * 100) / 100,
+          people: rows
             .map((row) => ({
               memberId: row.member_id,
               name: row.member_name,

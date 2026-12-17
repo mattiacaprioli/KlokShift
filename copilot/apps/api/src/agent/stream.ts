@@ -3,6 +3,7 @@ import type { SseEvent } from "@copilot/contracts";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain";
 import { createCopilotAgent, jsonToolCallLogger, type ToolCallLogger } from "./agent.js";
+import type { VenueRef } from "./venue.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { polishAnswer } from "./format.js";
@@ -29,6 +30,7 @@ const TOOL_LABELS: Record<string, string> = {
 
 const PROPOSE_TOOL = "klokshift_propose_schedule";
 const CHANGE_TOOL = "klokshift_change_proposal";
+const TEMPLATES_TOOL = "klokshift_list_shift_templates";
 
 /** Dal risultato di propose_schedule all'evento `proposal` (null se non ha creato una bozza). */
 export function proposalEventOf(content: unknown): SseEvent | null {
@@ -126,6 +128,29 @@ export function changeReplyOf(content: unknown): string | null {
 }
 
 /**
+ * I modelli di turno letti, e il modello non ha scritto niente (succede a qwen3:8b con
+ * «crea i turni dai modelli»): la domanda giusta da fare al manager la scrive il codice.
+ */
+export function templatesReplyOf(content: unknown): string | null {
+  if (typeof content !== "string") return null;
+  let data: { templates?: { name?: string; startTime?: string; endTime?: string }[] };
+  try {
+    data = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  const templates = (data.templates ?? []).filter((t) => typeof t.name === "string");
+  if (templates.length === 0) return "La sede non ha modelli di turno: si creano dalla dashboard, in Turni.";
+  return [
+    "Per creare i turni dai modelli mi servono i giorni. I modelli della sede sono:",
+    "",
+    ...templates.map((t) => `- **${t.name}**${t.startTime && t.endTime ? ` ${t.startTime}–${t.endTime}` : ""}`),
+    "",
+    "In quali giorni vuoi usare ciascuno?",
+  ].join("\n");
+}
+
+/**
  * Il messaggio che il limite dei tool inietta (langchain, toolCallLimit). Solo questo vuol dire
  * «troppe ricerche»: uno strumento che rifiuta (giorni inventati, permesso mancante) è un
  * errore normale, a cui il modello risponde.
@@ -138,7 +163,12 @@ export const ERRORS = {
   too_many_steps: "La domanda richiede troppe ricerche insieme. Prova a chiederla in modo più preciso.",
   internal_error: "Qualcosa è andato storto. Riprova tra poco.",
   ungrounded: "Per questa domanda non ho letto i dati di KlokShift, quindi non rispondo per non sbagliare. Riprova a chiederla.",
+  empty: "Non sono riuscito a scrivere una risposta. Riprova a chiederla in un altro modo.",
 } as const;
+
+/** Il secondo tentativo: la domanda resta quella, si ricorda solo come rispondere. */
+const RETRY_HINT =
+  "Per rispondere alla mia domanda leggi ADESSO i dati con lo strumento giusto (se mi riferisco a qualcosa detto prima, usa quello), poi rispondimi in italiano. Non rispondere a memoria e non lasciare la risposta vuota.";
 
 // Le parole dei dati di KlokShift: una risposta che le usa deve venire da uno strumento.
 const DATA_WORDS = /\b(turn[oi]|or[ae]|assen\w*|feri[ae]|team|dipendent\w*|sed[ei]|lavor\w*|bozz[ae]|ruol[oi]|post[oi]|pianificat\w*)\b/i;
@@ -176,6 +206,25 @@ export interface CopilotDeps {
   logToolCall?: ToolCallLogger;
 }
 
+/** list_venues chiamato dal codice, fuori dal giro del modello. Senza risposta: nessuna sede nota. */
+async function readVenues(tools: KlokshiftTools["tools"]): Promise<VenueRef[]> {
+  const tool = tools.find((t) => t.name === "klokshift_list_venues");
+  if (!tool) return [];
+  try {
+    const raw: unknown = await tool.invoke({});
+    const text =
+      typeof raw === "string"
+        ? raw
+        : Array.isArray(raw)
+          ? raw.map((b) => (typeof b === "string" ? b : ((b as { text?: string })?.text ?? ""))).join("")
+          : "";
+    const data = JSON.parse(text) as { venues?: { id?: unknown; name?: unknown }[] };
+    return (data.venues ?? []).flatMap((v) => (typeof v.id === "string" && typeof v.name === "string" ? [{ id: v.id, name: v.name }] : []));
+  } catch {
+    return [];
+  }
+}
+
 export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps): AsyncGenerator<SseEvent> {
   yield { type: "meta", conversationId: input.conversationId, messageId: randomUUID() };
 
@@ -188,6 +237,9 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
     yield { type: "done" };
     return;
   }
+  // Le sedi dell'utente, lette una volta dal server MCP: vanno nel prompt (niente id da
+  // cercare) e servono a riconoscere «a Porto» nel messaggio.
+  const venues = await readVenues(session.tools);
 
   // Il testo di ogni passaggio del modello si tiene da parte finché il passaggio finisce:
   // - se il passaggio chiama strumenti, quel testo era narrazione («vado a controllare…»): si scarta;
@@ -197,34 +249,44 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
   // Il prezzo: la risposta finale arriva tutta insieme; intanto si vedono le etichette dei tool.
   let toolCalled = false;
   let held = "";
+  /** Com'è finito un tentativo: con una risposta, oppure senza (vuota o non basata sui dati). */
+  let outcome = "empty" as "answered" | "empty" | "ungrounded";
+  /** L'ultimo risultato di list_shift_templates: serve se il modello poi non scrive niente. */
+  let lastTemplates: unknown = null;
+  let lastTry = false;
   function* finalAnswer(): Generator<SseEvent> {
     const text = held.trim();
     held = "";
     if (!text) return;
     if (!toolCalled && isUngroundedAnswer(text)) {
-      console.warn(JSON.stringify({ event: "copilot.ungrounded_answer", conversationId: input.conversationId, chars: text.length }));
-      yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
+      console.warn(JSON.stringify({ event: "copilot.ungrounded_answer", conversationId: input.conversationId, chars: text.length, retry: !lastTry }));
+      outcome = "ungrounded";
       return;
     }
+    outcome = "answered";
     yield { type: "token", text: polishAnswer(text, deps.now?.() ?? new Date()) };
   }
   const log = deps.logToolCall ?? jsonToolCallLogger;
+  const now = deps.now?.() ?? new Date();
 
-  try {
+  /** Un giro dell'agente. true = il turno è chiuso (bozza creata o limite dei tool). */
+  async function* attempt(hint: string | null): AsyncGenerator<SseEvent, boolean> {
     const agent = createCopilotAgent({
       model: deps.model,
       tools: session.tools,
-      systemPrompt: buildSystemPrompt(deps.now?.() ?? new Date(), { venueId: input.venueId }),
+      systemPrompt: buildSystemPrompt(now, { venueId: input.venueId, venues }),
       logToolCall: (entry) => log({ ...entry, conversationId: input.conversationId }),
       userTexts: [...input.history.filter((m) => m.role === "user").map((m) => m.content), input.text],
       venueId: input.venueId,
-      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(deps.now?.() ?? new Date()),
+      venues,
+      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(now),
     });
     const stream = await agent.stream(
       {
         messages: [
           ...input.history.map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content))),
           new HumanMessage(input.text),
+          ...(hint ? [new HumanMessage(hint)] : []),
         ],
       },
       { streamMode: ["messages", "updates"], signal: input.signal },
@@ -262,6 +324,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
           for (const m of messages) {
             if (!ToolMessage.isInstance(m)) continue;
             yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
+            if (m.name === TEMPLATES_TOOL && m.status !== "error") lastTemplates = m.content;
             // La bozza creata: la dashboard ci appoggia il riquadro per approvarla, la risposta
             // la scrive il codice e il turno finisce qui (il modello non aggiunge altro).
             if ((m.name === PROPOSE_TOOL || m.name === CHANGE_TOOL) && m.status !== "error") {
@@ -269,20 +332,38 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
               const reply = m.name === CHANGE_TOOL ? changeReplyOf(m.content) : proposalReplyOf(m.content);
               if (proposal && reply) {
                 yield proposal;
-                yield { type: "token", text: polishAnswer(reply, deps.now?.() ?? new Date()) };
-                yield { type: "done" };
-                return; // chiude lo stream dell'agente: niente altre chiamate
+                yield { type: "token", text: polishAnswer(reply, now) };
+                return true; // niente altre chiamate
               }
             }
           }
         } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some(isToolLimitMessage)) {
           // Il limite dei tool è scattato (8 chiamate): lo diciamo in modo comprensibile.
           yield { type: "error", code: "too_many_steps", message: ERRORS.too_many_steps };
+          return true;
         }
       }
     }
-
     yield* finalAnswer(); // testo rimasto senza la chiusura del passaggio (non dovrebbe succedere)
+    return false;
+  }
+
+  try {
+    // Un secondo tentativo, uno solo, quando il modello risponde a memoria o non scrive niente
+    // (succede con i modelli piccoli, soprattutto nelle domande di seguito: «e domenica?»).
+    let closed = yield* attempt(null);
+    const templatesReply = !closed && outcome === "empty" ? templatesReplyOf(lastTemplates) : null;
+    if (templatesReply) {
+      outcome = "answered";
+      yield { type: "token", text: polishAnswer(templatesReply, now) };
+    }
+    if (!closed && outcome !== "answered") {
+      lastTry = true;
+      outcome = "empty";
+      closed = yield* attempt(RETRY_HINT);
+    }
+    if (!closed && outcome === "ungrounded") yield { type: "error", code: "ungrounded", message: ERRORS.ungrounded };
+    if (!closed && outcome === "empty") yield { type: "error", code: "internal_error", message: ERRORS.empty };
     yield { type: "done" };
   } catch (err) {
     if (input.signal.aborted) return; // il manager ha chiuso la chat: nessuno ascolta più

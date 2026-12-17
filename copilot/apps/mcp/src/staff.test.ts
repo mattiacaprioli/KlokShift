@@ -106,10 +106,10 @@ describe("list_staff", () => {
   it("solo persone attive, solo ruoli non archiviati, niente contratto senza «Team»", async () => {
     const fake = await connect();
     const result = await client.callTool({ name: "list_staff", arguments: { venueId: CENTRO } });
-    const { staff } = data<{ staff: { name: string; roles: { name: string }[]; contract?: unknown }[] }>(result);
+    const { staff } = data<{ staff: { name: string; roles: string[]; contract?: unknown }[] }>(result);
 
     expect(staff.map((p) => p.name)).toEqual(["Marco", "Sara"]);
-    expect(staff[0]!.roles.map((r) => r.name)).toEqual(["Sala"]);
+    expect(staff[0]!.roles).toEqual(["Sala"]);
     expect(staff.every((p) => p.contract === undefined)).toBe(true);
     expect(fake.calls.some((c) => c.path === "/rest/v1/member_hr")).toBe(false);
   });
@@ -119,6 +119,14 @@ describe("list_staff", () => {
     const result = await client.callTool({ name: "list_staff", arguments: { venueId: CENTRO } });
     const { staff } = data<{ staff: { name: string; contract?: { hours: number } }[] }>(result);
     expect(staff.find((p) => p.name === "Marco")?.contract).toEqual({ hours: 40, period: "week" });
+  });
+
+  it("con `role` solo chi ha quel ruolo (maiuscole e accenti non contano)", async () => {
+    await connect();
+    const sala = data<{ staff: { name: string }[] }>(await client.callTool({ name: "list_staff", arguments: { venueId: CENTRO, role: "sala" } }));
+    expect(sala.staff.map((p) => p.name)).toEqual(["Marco"]);
+    const none = data<{ staff: unknown[]; note?: string }>(await client.callTool({ name: "list_staff", arguments: { venueId: CENTRO, role: "Bar" } }));
+    expect(none).toMatchObject({ staff: [], note: "Nessuno nella sede ha il ruolo «Bar»." });
   });
 });
 
@@ -156,7 +164,8 @@ describe("get_worked_hours", () => {
     const call = fake.calls.find((c) => c.path === "/rest/v1/rpc/get_workspace_hours_summary");
     expect(call?.body).toEqual({ p_workspace: "ws-1", p_from: "2026-11-01", p_to: "2026-12-01" });
 
-    const { people } = data<{ people: { name: string; hours: number }[] }>(result);
+    const { people, totalHours } = data<{ people: { name: string; hours: number }[]; totalHours: number }>(result);
     expect(people).toEqual([{ memberId: "m-marco", name: "Marco", shifts: 12, hours: 74.5, approvedHours: 70, toReview: 1 }]);
+    expect(totalHours).toBe(74.5);
   });
 });

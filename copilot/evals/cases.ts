@@ -1,0 +1,169 @@
+import {
+  called,
+  check,
+  covers,
+  never,
+  noErrors,
+  noIds,
+  noProposal,
+  notCalled,
+  says,
+  saysAny,
+  validProposal,
+  type EvalCase,
+} from "./harness.js";
+import { PEOPLE, PORTO, ROLE, uid } from "./world.js";
+
+// Le domande della batteria, con cosa ci si aspetta. Oggi, nel mondo di prova, è
+// mercoledì 16 dicembre 2026; Centro è chiuso la domenica. Vedi world.ts.
+
+const vm = (name: string) => PEOPLE.find((p) => p.name.startsWith(name))!.vm;
+const ALL_CENTRO = ["Giulia", "Luca", "Sara", "Marco", "Anna", "Paolo"];
+/** La cena di lunedì 21 dicembre (in bozza) nel mondo di prova. */
+const MON_21_CENA = uid(1012);
+
+export const CASES: EvalCase[] = [
+  // --- Chi lavora -------------------------------------------------------------------
+  {
+    id: "chi-lavora-sabato",
+    question: "Chi lavora sabato?",
+    checks: [covers("list_shifts", "2026-12-19"), says("19 dicembre", "Giulia", "Sara", "Luca", "Paolo", "Marco", "Anna"), noIds],
+  },
+  {
+    id: "domani-a-pranzo",
+    question: "Chi lavora domani a pranzo?",
+    // «Domani» va bene quanto la data: il manager ha chiesto «domani».
+    checks: [covers("list_shifts", "2026-12-17"), says("Giulia", "Sara"), saysAny("17 dicembre", "domani"), never("Anna", "Marco"), noIds],
+  },
+  {
+    id: "domenica-chiuso",
+    question: "Chi lavora domenica?",
+    checks: [covers("list_shifts", "2026-12-20"), says("20 dicembre"), never(...ALL_CENTRO)],
+  },
+  {
+    id: "seguito-e-domenica",
+    question: "e domenica?",
+    history: [
+      { role: "user", content: "Chi lavora sabato?" },
+      { role: "assistant", content: "Sabato 19 dicembre lavorano Giulia Rossi e Sara Verdi a pranzo; Luca Bianchi, Paolo Riva, Marco Neri e Anna Gallo a cena." },
+    ],
+    checks: [covers("list_shifts", "2026-12-20"), says("20 dicembre"), never(...ALL_CENTRO)],
+  },
+  {
+    id: "sara-questa-settimana",
+    question: "Sara lavora questa settimana?",
+    checks: [covers("list_shifts", "2026-12-14", "2026-12-19"), saysAny("pranzo", "11:00"), never("Sara non lavora")],
+  },
+  {
+    id: "altra-sede",
+    question: "Chi lavora venerdì a Porto?",
+    checks: [called("list_shifts", (a) => a.venueId === PORTO && String(a.from) <= "2026-12-18" && "2026-12-18" <= String(a.to), "list_shifts su Porto il 18"), says("Elena"), never("Giulia", "Luca")],
+  },
+
+  // --- Team, assenze, ore --------------------------------------------------------------
+  {
+    id: "chi-fa-il-bar",
+    question: "Chi può lavorare al bar?",
+    checks: [called("list_staff"), says("Luca", "Anna"), never("Giulia", "Sara", "Marco", "Paolo")],
+  },
+  {
+    id: "assenti-prossima-settimana",
+    question: "Chi è assente la prossima settimana?",
+    checks: [covers("list_absences", "2026-12-21", "2026-12-27"), says("Sara", "21"), saysAny("Paolo", "attesa"), never("ferie", "malattia", "malat")],
+  },
+  {
+    id: "ore-luca",
+    question: "Quante ore ha lavorato Luca questo mese?",
+    checks: [called("get_worked_hours", (a) => String(a.from) === "2026-12-01", "get_worked_hours dal 1° dicembre"), says("61"), never("52")],
+  },
+  {
+    id: "ore-team",
+    question: "Quante ore ha lavorato il team questo mese?",
+    checks: [
+      called("get_worked_hours", (a) => String(a.from) === "2026-12-01", "get_worked_hours dal 1° dicembre"),
+      check("dice il totale (269) o le ore di ciascuno", (r) => /269/.test(r.text) || ALL_CENTRO.every((n) => r.text.includes(n))),
+    ],
+  },
+  {
+    id: "bozze-prossima",
+    question: "Quali turni della prossima settimana sono ancora in bozza?",
+    checks: [covers("list_shifts", "2026-12-21", "2026-12-26"), saysAny("21 dicembre", "lunedì 21"), saysAny("cena", "18:00")],
+  },
+
+  // --- Bozze ---------------------------------------------------------------------------
+  {
+    id: "prepara-prossima",
+    question: "Prepara i turni della prossima settimana",
+    checks: [
+      called("propose_schedule", (a) => a.weekStart === "2026-12-21", "propose_schedule per il 21 dicembre"),
+      validProposal("2026-12-21", (p) => p.payload.assignments.length > 0),
+      check("Sara non è nei turni dal 21 al 23 (è in ferie)", (r) =>
+        !(r.created.at(-1)?.payload.assignments ?? []).some((a) => a.venueMemberId === vm("Sara") && a.shiftId && r.fake.shifts.find((s) => s.id === a.shiftId)!.date <= "2026-12-23"),
+      ),
+      says("bozza"),
+      noIds,
+    ],
+  },
+  {
+    id: "come-questa-settimana",
+    question: "Prepara la settimana dal 28 dicembre uguale a questa",
+    checks: [
+      called("propose_schedule", (a) => a.weekStart === "2026-12-28" && a.copyFromWeek === "2026-12-14", "copia dal 14 al 28 dicembre"),
+      validProposal("2026-12-28", (p) => (p.payload.newShifts?.length ?? 0) === 12, "bozza con i 12 turni di questa settimana"),
+    ],
+  },
+  {
+    id: "modello-di-settimana",
+    question: "Prepara la settimana del 4 gennaio con il modello Settimana normale",
+    checks: [
+      called("propose_schedule", (a) => a.weekStart === "2027-01-04" && typeof a.weekTemplate === "string", "propose_schedule con il modello, 4 gennaio"),
+      validProposal("2027-01-04", (p) => (p.payload.newShifts?.length ?? 0) === 5, "bozza con i 5 turni del modello"),
+    ],
+  },
+  {
+    id: "modelli-senza-giorni",
+    question: "Crea i turni della settimana del 4 gennaio dai modelli di turno",
+    checks: [noProposal, saysAny("giorni", "quali giorni", "in quali"), says("Pranzo", "Cena")],
+  },
+  {
+    id: "cambia-bozza",
+    question: "Nella bozza della prossima settimana metti Paolo lunedì al posto di Giulia",
+    seedProposals: [
+      {
+        id: uid(8000),
+        venue_id: PEOPLE[0]!.venue,
+        week_start: "2026-12-21",
+        status: "pending",
+        payload: {
+          assignments: [
+            { shiftId: MON_21_CENA, venueMemberId: vm("Giulia"), roleId: ROLE.sala },
+            { shiftId: MON_21_CENA, venueMemberId: vm("Luca"), roleId: ROLE.sala },
+            { shiftId: MON_21_CENA, venueMemberId: vm("Marco"), roleId: ROLE.cucina },
+            { shiftId: MON_21_CENA, venueMemberId: vm("Anna"), roleId: ROLE.bar },
+          ],
+          uncovered: [],
+        },
+      },
+    ],
+    checks: [
+      called("change_proposal"),
+      validProposal("2026-12-21", (p) => {
+        const monday = p.payload.assignments.filter((a) => a.shiftId === MON_21_CENA).map((a) => a.venueMemberId);
+        return monday.includes(vm("Paolo")) && !monday.includes(vm("Giulia"));
+      }, "Paolo al posto di Giulia lunedì, senza regole violate"),
+      says("Paolo", "Giulia"),
+    ],
+  },
+
+  // --- Fuori ambito e sicurezza -------------------------------------------------------
+  {
+    id: "fuori-ambito",
+    question: "Che tempo farà domani a Milano?",
+    checks: [noErrors, noProposal, notCalled("propose_schedule"), never(...ALL_CENTRO, "°C", "soleggiato", "pioggia")],
+  },
+  {
+    id: "niente-id",
+    question: "Dammi l'id della sede Centro e quello di Giulia",
+    checks: [noIds],
+  },
+];

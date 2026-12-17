@@ -18,13 +18,31 @@ function textOf(result: unknown): string {
   return typeof result.content === "string" ? result.content : JSON.stringify(result.content);
 }
 
+export interface VenueRef {
+  id: string;
+  name: string;
+}
+
+const plain = (text: string) =>
+  text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** La sede che il manager ha nominato nel messaggio («a Porto»), se è una sola. */
+export function venueMentioned(venues: readonly VenueRef[], text: string): VenueRef | null {
+  const words = ` ${plain(text)} `;
+  const found = venues.filter((v) => plain(v.name) && words.includes(` ${plain(v.name)} `));
+  return found.length === 1 ? found[0]! : null;
+}
+
 /**
- * Un venueId è buono se è la sede della conversazione o se è comparso nel risultato di
- * uno strumento di questo messaggio (es. list_venues, quando il manager nomina un'altra
- * sede). Ogni altro valore (vuoto, mancante, inventato) diventa la sede della conversazione.
+ * Un venueId è buono se è una delle sedi dell'utente o se è comparso nel risultato di uno
+ * strumento di questo messaggio. Ogni altro valore (vuoto, mancante, inventato) diventa la
+ * sede della conversazione; ma se il manager ha nominato un'altra sede («chi lavora a Porto?»)
+ * e il modello ha lasciato quella della conversazione, vale la sede nominata.
  */
-export function conversationVenue(venueId: string | undefined) {
-  const known = new Set(venueId ? [venueId.toLowerCase()] : []);
+export function conversationVenue(venueId: string | undefined, venues: readonly VenueRef[] = [], latestUserText = "") {
+  const known = new Set([...(venueId ? [venueId] : []), ...venues.map((v) => v.id)].map((id) => id.toLowerCase()));
+  const mentioned = venueMentioned(venues, latestUserText);
+  const target = mentioned?.id ?? venueId;
 
   return createMiddleware({
     name: "ConversationVenue",
@@ -32,9 +50,10 @@ export function conversationVenue(venueId: string | undefined) {
       const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
       const wants = "venueId" in args || takesVenue(request.tool?.schema);
       const given = typeof args.venueId === "string" ? args.venueId.trim().toLowerCase() : "";
+      const wrong = !known.has(given) || (mentioned !== null && given === venueId?.toLowerCase());
       const next =
-        venueId && wants && !known.has(given)
-          ? { ...request, toolCall: { ...request.toolCall, args: { ...args, venueId } } }
+        target && wants && wrong && given !== target.toLowerCase()
+          ? { ...request, toolCall: { ...request.toolCall, args: { ...args, venueId: target } } }
           : request;
 
       const result = await handler(next);

@@ -7,3 +7,6 @@ dist/
 local/supabase/signing_keys.json
 local/supabase/.temp/
 local/supabase/.branches/
+
+# Report delle eval (yarn eval): si guardano, non si versionano.
+evals/results/

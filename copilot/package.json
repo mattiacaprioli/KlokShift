@@ -10,14 +10,15 @@
     "node": ">=22.14"
   },
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b",
+    "build": "tsc -b && tsc -p evals",
+    "typecheck": "tsc -b && tsc -p evals",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:api": "yarn workspace @copilot/api dev",
     "dev:mcp": "yarn workspace @copilot/mcp dev",
     "redis:up": "docker compose up -d redis",
-    "redis:down": "docker compose down"
+    "redis:down": "docker compose down",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "devDependencies": {
     "@swc/core": "^1.16.22",

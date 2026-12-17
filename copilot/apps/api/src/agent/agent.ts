@@ -2,8 +2,8 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
 import { daysMentioned, normalize, weekdayOf, type Weekday } from "./days.js";
-import { conversationVenue } from "./venue.js";
-import { upcomingWeek } from "./weeks.js";
+import { conversationVenue, type VenueRef } from "./venue.js";
+import { spokenDayGuard, upcomingWeek } from "./weeks.js";
 
 // L'agente del Copilot: LangChain gestisce il ciclo modello → tool → modello,
 // i middleware mettono i limiti (come nel passo 9 di mini-original-ai).
@@ -170,6 +170,8 @@ export interface CopilotAgentOptions {
   userTexts?: readonly string[];
   /** La sede della conversazione: corregge i venueId vuoti o inventati dal modello. */
   venueId?: string;
+  /** Le sedi dell'utente (nome e id): per riconoscere «a Porto» nel messaggio. */
+  venues?: VenueRef[];
   /** Oggi (AAAA-MM-GG, fuso italiano): la settimana da preparare non può essere passata. */
   today?: string;
 }
@@ -181,6 +183,7 @@ export function createCopilotAgent({
   logToolCall = jsonToolCallLogger,
   userTexts = [],
   venueId,
+  venues = [],
   today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date()),
 }: CopilotAgentOptions) {
   return createAgent({
@@ -189,8 +192,9 @@ export function createCopilotAgent({
     systemPrompt,
     middleware: [
       // Prima di tutto: così anche il log mostra il venueId usato davvero.
-      conversationVenue(venueId),
+      conversationVenue(venueId, venues, userTexts.at(-1) ?? ""),
       upcomingWeek(today, userTexts.at(-1) ?? ""),
+      spokenDayGuard(today, userTexts.at(-1) ?? ""),
       spokenShiftGuard(userTexts.at(-1) ?? ""),
       toolCallLogger(logToolCall),
       toolResultToText,

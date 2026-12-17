@@ -1,4 +1,5 @@
 import { createMiddleware } from "langchain";
+import { daysMentioned, normalize } from "./days.js";
 
 // «Prepara la settimana dal 4 gennaio», scritto a dicembre: un modello piccolo mette
 // l'anno in corso (una settimana passata) o un giorno che non è lunedì. Preparare una
@@ -74,6 +75,53 @@ export function upcomingWeek(todayIso: string, latestUserText = "") {
       // La settimana da ripetere può essere passata: si porta solo al suo lunedì.
       if (typeof args.copyFromWeek === "string" && ISO.test(args.copyFromWeek)) fixed.copyFromWeek = mondayOf(args.copyFromWeek);
       return handler({ ...request, toolCall: { ...request.toolCall, args: fixed } });
+    },
+  });
+}
+
+/**
+ * Il giorno che il manager intende quando non scrive una data: «domani», «domenica»,
+ * «sabato prossimo», «lunedì della prossima settimana». null se non è uno solo o se c'è
+ * una data scritta (allora vale quella).
+ */
+export function dayMentioned(text: string, todayIso: string): string | null {
+  const t = normalize(text);
+  if (firstDateMentioned(text, todayIso) || /\b\d{4}-\d{2}-\d{2}\b/.test(t)) return null;
+  if (/\bdopodomani\b/.test(t)) return iso(parse(todayIso) + 2 * DAY_MS);
+  if (/\bdomani\b/.test(t)) return iso(parse(todayIso) + DAY_MS);
+  if (/\bieri\b/.test(t)) return iso(parse(todayIso) - DAY_MS);
+  if (/\boggi\b/.test(t)) return todayIso;
+  const days = [...daysMentioned(text)];
+  if (days.length !== 1) return null;
+  const weekday = days[0]!;
+  const thisMonday = mondayOf(todayIso);
+  if (/\b(prossima settimana|settimana prossima)\b/.test(t)) return iso(parse(thisMonday) + (6 + weekday) * DAY_MS);
+  if (/\b(questa settimana)\b/.test(t)) return iso(parse(thisMonday) + (weekday - 1) * DAY_MS);
+  const dow = new Date(parse(todayIso)).getUTCDay() || 7;
+  let first = iso(parse(todayIso) + ((weekday - dow + 7) % 7) * DAY_MS);
+  // «sabato prossimo»: quello dopo il primo (come nel calendario del prompt).
+  if (new RegExp(`\\b(lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\\s+prossim`).test(t)) first = iso(parse(first) + 7 * DAY_MS);
+  return first;
+}
+
+const DAY_TOOLS = new Set(["klokshift_list_shifts", "klokshift_list_absences"]);
+
+/**
+ * Le letture di un giorno: se il manager ha nominato un giorno («domenica») e il periodo
+ * chiesto dal modello non lo contiene, si legge quel giorno. Il modello piccolo chiedeva
+ * sabato 19 per «domenica» e poi scriveva «domenica 20».
+ */
+export function spokenDayGuard(todayIso: string, latestUserText = "") {
+  const wanted = dayMentioned(latestUserText, todayIso);
+  return createMiddleware({
+    name: "SpokenDay",
+    wrapToolCall: async (request, handler) => {
+      if (!wanted || !DAY_TOOLS.has(request.toolCall.name)) return handler(request);
+      const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
+      const from = typeof args.from === "string" ? args.from : "";
+      const to = typeof args.to === "string" ? args.to : "";
+      if (from && to && from <= wanted && wanted <= to) return handler(request);
+      return handler({ ...request, toolCall: { ...request.toolCall, args: { ...args, from: wanted, to: wanted } } });
     },
   });
 }

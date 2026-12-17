@@ -48,10 +48,15 @@ interface ShiftDetailRow extends ShiftRow {
 }
 
 
+const DAY_LABEL = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
 function toShift(row: ShiftRow) {
   return {
     id: row.id,
     date: row.date,
+    // Il giorno già scritto («lunedì 21 dicembre»): un modello piccolo lo copia invece di
+    // calcolarlo, e il calcolo era dove sbagliava (24–27 dicembre al posto di 21–26).
+    day: DAY_LABEL.format(new Date(`${row.date}T00:00:00Z`)),
     start: row.start_time,
     end: row.end_time,
     title: row.title,

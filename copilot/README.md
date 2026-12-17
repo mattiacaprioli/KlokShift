@@ -70,6 +70,17 @@ docker exec -i supabase_db_klokshift-copilot-local psql -U postgres -d postgres 
 ```
 Per fermare tutto: `yarn supabase --workdir copilot/local stop`.
 
+## Batteria di domande (eval)
+
+`yarn eval` fa al Copilot le domande di `evals/cases.ts` e controlla le risposte: strumenti chiamati con gli argomenti giusti, nomi e date nella risposta, nessun id, bozze senza regole violate. Usa il modello del `.env` (Ollama in sviluppo) e un'azienda di prova con dati fissi (`evals/world.ts`), servita da un Supabase finto dietro il **vero** server MCP: non servono né Supabase né i server avviati, solo Ollama.
+
+```bash
+yarn eval                                  # tutta la batteria (~10 minuti con qwen3:8b)
+EVAL_ONLY=chi-lavora-sabato,ore-luca yarn eval   # solo alcuni casi
+```
+
+Alla fine stampa il punteggio (casi passati su totale) e salva il dettaglio in `evals/results/` (fuori da git). Si lancia prima e dopo ogni modifica a prompt, strumenti o modello: un cambiamento è buono se il punteggio non scende. `evals/harness.test.ts`, dentro `yarn test`, controlla con un modello finto che il mondo di prova e i controlli funzionino.
+
 ## Regole
 
 - Le regole di `AGENTS.md` valgono anche qui: vocabolario (team, dipendente, sede), scritture solo via RPC, mai la malattia nelle notifiche.

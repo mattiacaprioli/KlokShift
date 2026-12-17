@@ -131,8 +131,9 @@ describe("tool MCP: sedi e turni", () => {
   it("list_shifts dice già chi lavora: nome e ruolo, niente altri dati personali", async () => {
     const fake = await connect();
     const result = await client.callTool({ name: "list_shifts", arguments: { venueId: CENTRO, from: "2026-12-07", to: "2026-12-13" } });
-    const shift = (result.structuredContent as { shifts: { people: unknown[] }[] }).shifts[0]!;
+    const shift = (result.structuredContent as { shifts: { people: unknown[]; day: string }[] }).shifts[0]!;
     expect(shift.people).toEqual([{ name: "Giulia Rossi", role: "Sala", status: "assigned" }]);
+    expect(shift.day).toBe("lunedì 7 dicembre"); // già scritto: il modello non lo calcola
     expect(fake.shiftRequests[0]!.searchParams.get("select")).toContain("display_name");
     expect(fake.shiftRequests[0]!.searchParams.get("select")).not.toMatch(/email|phone/);
   });
