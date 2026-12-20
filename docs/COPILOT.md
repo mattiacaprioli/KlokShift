@@ -300,13 +300,14 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 | M3 · Bozza dei turni ✅ | Pianificatore, validatore, `ai_proposals`, `apply_copilot_proposal`, schermata delle bozze, chat flottante con storico | 12–15 h |
 | M3b · Turni dai modelli ✅ | US-13: modelli + giorni detti in chat (chiesti se mancano), turni nuovi nella stessa bozza, creati all'approvazione | da stimare |
 | M4 · Settimana su richiesta ✅ | «Come la settimana scorsa», modelli di settimana, pulsante «Prepara con il Copilot» in Turni (senza LLM); bozza in griglia; routine scartata (ADR-012) | — |
-| M5 · Qualità e rilascio | Eval, scelta del modello su Bedrock, OpenTelemetry, deploy, sub-responsabile AWS | 8–10 h |
+| M5 · Qualità ✅ | Batteria di 30 domande (30/30 con qwen3:8b), fornitore del modello da configurazione (Ollama, Mistral), tracce OpenTelemetry (ADR-0014) | — |
+| M6 · Rilascio | Con i primi clienti paganti: modello in affitto scelto con la batteria, deploy dei due servizi, raccoglitore delle tracce, sub-responsabili nella privacy policy | da stimare |
 
 ## 17. Domande aperte
 
 - [ ] Confermare 19 €/mese dopo il pilota: costo del modello per azienda (misurato in M5) sotto il 20–25% del prezzo e risposte dei clienti fondatori.
-- [ ] Modello su Bedrock: si sceglie in M5 confrontando 2–3 modelli con le eval.
-- [ ] Budget mensile massimo per AWS.
+- [ ] Modello di produzione: si sceglie in M6 facendo girare la batteria (`yarn eval`) su 2–3 modelli in affitto (qualità, tempo, costo per domanda).
+- [ ] Budget mensile massimo per server e modello (M6).
 
 ## Fonti
 
