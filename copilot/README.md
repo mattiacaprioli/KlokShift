@@ -77,6 +77,8 @@ Per fermare tutto: `yarn supabase --workdir copilot/local stop`.
 ```bash
 yarn eval                                  # tutta la batteria (~10 minuti con qwen3:8b)
 EVAL_ONLY=chi-lavora-sabato,ore-luca yarn eval   # solo alcuni casi
+OLLAMA_MODEL=qwen3:14b yarn eval           # un altro modello locale
+LLM_PROVIDER=mistral yarn eval             # Mistral (serve MISTRAL_API_KEY nel .env)
 ```
 
 Alla fine stampa il punteggio (casi passati su totale) e salva il dettaglio in `evals/results/` (fuori da git). Si lancia prima e dopo ogni modifica a prompt, strumenti o modello: un cambiamento è buono se il punteggio non scende. `evals/harness.test.ts`, dentro `yarn test`, controlla con un modello finto che il mondo di prova e i controlli funzionino.

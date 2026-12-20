@@ -1,3 +1,4 @@
+import { ChatMistralAI } from "@langchain/mistralai";
 import { ChatOllama } from "@langchain/ollama";
 import { describe, expect, it } from "vitest";
 import { createChatModel, loadLlmConfig } from "./model.js";
@@ -40,6 +41,18 @@ describe("loadLlmConfig", () => {
     });
   });
 
+  it("con Mistral vuole la chiave; modello predefinito mistral-small-latest", () => {
+    expect(() => loadLlmConfig({ LLM_PROVIDER: "mistral" })).toThrow("MISTRAL_API_KEY");
+    expect(loadLlmConfig({ LLM_PROVIDER: "mistral", MISTRAL_API_KEY: "k" })).toEqual({
+      provider: "mistral",
+      model: "mistral-small-latest",
+      apiKey: "k",
+    });
+    expect(loadLlmConfig({ LLM_PROVIDER: "mistral", MISTRAL_API_KEY: "k", MISTRAL_MODEL: "mistral-medium-latest" })).toMatchObject({
+      model: "mistral-medium-latest",
+    });
+  });
+
   it("rifiuta un fornitore sconosciuto", () => {
     expect(() => loadLlmConfig({ LLM_PROVIDER: "openai" })).toThrow("sconosciuto");
   });
@@ -58,6 +71,13 @@ describe("createChatModel", () => {
     expect((thinking as ChatOllama).think).toBe(false);
     const plain = createChatModel({ provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434", numCtx: 16_384 });
     expect((plain as ChatOllama).think).toBeUndefined();
+  });
+
+  it("con Mistral crea un ChatMistralAI a temperatura 0", () => {
+    const model = createChatModel({ provider: "mistral", model: "mistral-small-latest", apiKey: "k" });
+    expect(model).toBeInstanceOf(ChatMistralAI);
+    expect((model as ChatMistralAI).model).toBe("mistral-small-latest");
+    expect((model as ChatMistralAI).temperature).toBe(0);
   });
 
   it("Bedrock non è ancora pronto e lo dice chiaramente", () => {
