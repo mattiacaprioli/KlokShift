@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { SseEvent } from "@copilot/contracts";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { recordError, tracer } from "@copilot/telemetry";
+import { context, trace, type Context } from "@opentelemetry/api";
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "langchain";
-import { createCopilotAgent, jsonToolCallLogger, type ToolCallLogger } from "./agent.js";
+import { createCopilotAgent, jsonToolCallLogger, modelNameOf, type ToolCallLogger } from "./agent.js";
 import type { VenueRef } from "./venue.js";
 import type { KlokshiftTools } from "./mcp-tools.js";
 import { buildSystemPrompt } from "./prompt.js";
@@ -229,21 +231,63 @@ async function readVenues(tools: KlokshiftTools["tools"]): Promise<VenueRef[]> {
   }
 }
 
+/** Com'è finita una risposta, per le tracce. */
+type ReplyOutcome =
+  | "answered"
+  | "proposal"
+  | "templates"
+  | "out_of_scope"
+  | "empty"
+  | "too_many_steps"
+  | "mcp_unavailable"
+  | "internal_error"
+  | "aborted";
+
+/**
+ * Una risposta del Copilot, con la sua traccia: lo span `copilot.reply` (esito, secondo
+ * tentativo, quante chiamate agli strumenti) e sotto modello e strumenti (agent.ts).
+ * Lo span si chiude anche se il manager chiude la chat a metà.
+ */
 export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps): AsyncGenerator<SseEvent> {
+  const span = tracer().startSpan("copilot.reply", {
+    attributes: {
+      "gen_ai.conversation.id": input.conversationId,
+      "copilot.venue_id": input.venueId,
+      "copilot.history_messages": input.history.length,
+      "gen_ai.request.model": modelNameOf(deps.model),
+    },
+  });
+  const trail = { outcome: "aborted" as ReplyOutcome, retry: false, toolCalls: 0 };
+  try {
+    yield* reply(input, deps, trace.setSpan(context.active(), span), trail);
+  } finally {
+    span.setAttributes({ "copilot.outcome": trail.outcome, "copilot.retry": trail.retry, "copilot.tool_calls": trail.toolCalls });
+    span.end();
+  }
+}
+
+async function* reply(
+  input: CopilotInput,
+  deps: CopilotDeps,
+  traceContext: Context,
+  trail: { outcome: ReplyOutcome; retry: boolean; toolCalls: number },
+): AsyncGenerator<SseEvent> {
   yield { type: "meta", conversationId: input.conversationId, messageId: randomUUID() };
 
   let session: KlokshiftTools;
   try {
-    session = await deps.openTools(input.token);
+    session = await context.with(traceContext, () => deps.openTools(input.token));
   } catch (err) {
     console.error(err);
+    recordError(trace.getSpan(traceContext)!, err);
+    trail.outcome = "mcp_unavailable";
     yield { type: "error", code: "mcp_unavailable", message: ERRORS.mcp_unavailable };
     yield { type: "done" };
     return;
   }
   // Le sedi dell'utente, lette una volta dal server MCP: vanno nel prompt (niente id da
   // cercare) e servono a riconoscere «a Porto» nel messaggio.
-  const venues = await readVenues(session.tools);
+  const venues = await context.with(traceContext, () => readVenues(session.tools));
 
   // Il testo di ogni passaggio del modello si tiene da parte finché il passaggio finisce:
   // - se il passaggio chiama strumenti, quel testo era narrazione («vado a controllare…»): si scarta;
@@ -284,6 +328,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
       venueId: input.venueId,
       venues,
       today: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(now),
+      traceContext,
     });
     const stream = await agent.stream(
       {
@@ -319,6 +364,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
               continue;
             }
             toolCalled = true;
+            trail.toolCalls += calls.length;
             held = ""; // narrazione di un passaggio con strumenti: non si mostra
             for (const call of calls) {
               yield { type: "tool_start", tool: call.name, label: TOOL_LABELS[call.name] ?? "Cerco nei dati" };
@@ -337,6 +383,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
               if (proposal && reply) {
                 yield proposal;
                 yield { type: "token", text: polishAnswer(reply, now) };
+                trail.outcome = "proposal";
                 return true; // niente altre chiamate
               }
             }
@@ -344,6 +391,7 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
         } else if (node.startsWith("ToolCallLimitMiddleware") && messages.some(isToolLimitMessage)) {
           // Il limite dei tool è scattato (8 chiamate): lo diciamo in modo comprensibile.
           yield { type: "error", code: "too_many_steps", message: ERRORS.too_many_steps };
+          trail.outcome = "too_many_steps";
           return true;
         }
       }
@@ -359,22 +407,33 @@ export async function* streamCopilotReply(input: CopilotInput, deps: CopilotDeps
     const templatesReply = !closed && outcome === "empty" ? templatesReplyOf(lastTemplates) : null;
     if (templatesReply) {
       outcome = "answered";
+      trail.outcome = "templates";
       yield { type: "token", text: polishAnswer(templatesReply, now) };
     }
     if (!closed && outcome !== "answered") {
       lastTry = true;
+      trail.retry = true;
       outcome = "empty";
       closed = yield* attempt(RETRY_HINT);
     }
     // Ancora a memoria dopo il secondo tentativo: spesso è una domanda fuori ambito (US-05).
     // Niente errore: si dice cosa sa fare il Copilot, senza nessun dato.
-    if (!closed && outcome === "ungrounded") yield { type: "token", text: SCOPE_REPLY };
-    if (!closed && outcome === "empty") yield { type: "error", code: "internal_error", message: ERRORS.empty };
+    if (!closed && outcome === "answered" && trail.outcome !== "templates") trail.outcome = "answered";
+    if (!closed && outcome === "ungrounded") {
+      trail.outcome = "out_of_scope";
+      yield { type: "token", text: SCOPE_REPLY };
+    }
+    if (!closed && outcome === "empty") {
+      trail.outcome = "empty";
+      yield { type: "error", code: "internal_error", message: ERRORS.empty };
+    }
     yield { type: "done" };
   } catch (err) {
     if (input.signal.aborted) return; // il manager ha chiuso la chat: nessuno ascolta più
     console.error(err);
+    recordError(trace.getSpan(traceContext)!, err);
     const tooMany = err instanceof Error && /tool call|recursion/i.test(err.message);
+    trail.outcome = tooMany ? "too_many_steps" : "internal_error";
     yield tooMany
       ? { type: "error", code: "too_many_steps", message: ERRORS.too_many_steps }
       : { type: "error", code: "internal_error", message: ERRORS.internal_error };

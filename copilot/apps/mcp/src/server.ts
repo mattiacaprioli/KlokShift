@@ -5,6 +5,7 @@ import { z } from "zod";
 import { checkPeriod, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
 import { registerProposalTools } from "./proposals.js";
 import { registerStaffTools } from "./staff.js";
+import { traceTools } from "./tracing.js";
 
 const SHIFT_NOT_FOUND = "Turno non trovato.";
 
@@ -75,7 +76,8 @@ export function buildServer(
   _user: VerifiedUser,
   supabase: SupabaseClient,
 ): McpServer {
-  const server = new McpServer({ name: "klokshift", version: "0.1.0" });
+  // Ogni strumento registrato qui sotto ha il suo span nelle tracce.
+  const server = traceTools(new McpServer({ name: "klokshift", version: "0.1.0" }));
 
   // Il perimetro: ogni tool lavora solo sulle sedi in cui l'utente ha «Turni».
   const venuesWithShifts = () => getManagedVenues(supabase, "shifts");

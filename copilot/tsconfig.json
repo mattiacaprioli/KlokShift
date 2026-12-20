@@ -5,6 +5,7 @@
     { "path": "packages/planner" },
     { "path": "packages/db" },
     { "path": "packages/llm" },
+    { "path": "packages/telemetry" },
     { "path": "apps/api" },
     { "path": "apps/mcp" }
   ]

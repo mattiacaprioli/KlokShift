@@ -15,6 +15,7 @@ export default defineConfig({
       "@copilot/planner": src("planner"),
       "@copilot/db": src("db"),
       "@copilot/llm": src("llm"),
+      "@copilot/telemetry": src("telemetry"),
     },
   },
   test: {

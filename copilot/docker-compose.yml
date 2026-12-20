@@ -10,3 +10,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Tracce OpenTelemetry in sviluppo (yarn jaeger:up): interfaccia su http://localhost:16686.
+  # Il Copilot le manda solo con OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 nel .env.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686" # interfaccia
+      - "4318:4318" # OTLP/HTTP

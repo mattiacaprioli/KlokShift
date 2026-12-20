@@ -287,7 +287,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 - **Grounding nel codice**: in chat arriva solo la risposta finale (la narrazione dei passaggi con strumenti si scarta); una risposta che parla di turni, team, assenze o ore senza nessuno strumento chiamato nel turno diventa l'errore `ungrounded` e non entra nello storico.
 - I periodi («questa settimana», «questo mese»…) li calcola il codice e li scrive nel prompt: il modello non fa aritmetica sulle date.
 - Una riga JSON per ogni tool chiamato (`copilot.tool_call`: strumento, argomenti, durata, esito, conversazione), mai il risultato.
-- Trace OpenTelemetry per messaggio; log senza dati personali.
+- Trace OpenTelemetry per messaggio (ADR-0014): `copilot.reply` → modello e strumenti → server MCP → Supabase, una traccia sola; negli span niente testi, nomi o argomenti. Spente se manca `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - Risposte in italiano, fuso `Europe/Rome`.
 
 ## 16. Milestone

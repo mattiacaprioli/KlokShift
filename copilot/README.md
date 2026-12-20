@@ -13,7 +13,8 @@ packages/
   contracts/      schemi Zod condivisi, eventi SSE
   planner/        pianificatore e validatore, funzioni pure (M0: catalogo delle regole)
   db/             accesso a Supabase con il token dell'utente (M1)
-  llm/            interfaccia del modello: Ollama e Bedrock (M2)
+  llm/            interfaccia del modello: Ollama, Mistral (Bedrock da collegare)
+  telemetry/      tracce OpenTelemetry, spente di default (ADR-0014)
 evals/            valutazione delle bozze (M5)
 docs/adr/         decisioni tecniche, una per file
 ```
@@ -24,7 +25,7 @@ Progetto separato dall'app Expo della radice: ha il suo `package.json` con i wor
 
 - Node.js 22.14 (vedi `.nvmrc`, come la CI di KlokShift)
 - yarn 1 (come il resto del repository)
-- Docker, per Redis
+- Docker, per Redis e (facoltativo) Jaeger
 
 ## Comandi
 
@@ -82,6 +83,18 @@ LLM_PROVIDER=mistral yarn eval             # Mistral (serve MISTRAL_API_KEY nel 
 ```
 
 Alla fine stampa il punteggio (casi passati su totale) e salva il dettaglio in `evals/results/` (fuori da git). Si lancia prima e dopo ogni modifica a prompt, strumenti o modello: un cambiamento è buono se il punteggio non scende. `evals/harness.test.ts`, dentro `yarn test`, controlla con un modello finto che il mondo di prova e i controlli funzionino.
+
+## Tracce (OpenTelemetry)
+
+Ogni messaggio al Copilot è una traccia: la risposta, le chiamate al modello (tempi e token), gli strumenti, il server MCP e le query a Supabase, collegati tra loro (ADR-0014). Sono spente di default. Per vederle in locale:
+
+```bash
+yarn jaeger:up                                   # Jaeger su http://localhost:16686
+# nel .env:  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+yarn dev:mcp   &&   yarn dev:api                 # riavvia i due servizi
+```
+
+Poi fai una domanda al Copilot e in Jaeger scegli il servizio `copilot-api`. Negli span ci sono solo tempi, nomi degli strumenti, esiti, conteggi e id: mai testi, nomi di persone o argomenti.
 
 ## Regole
 

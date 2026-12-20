@@ -1,4 +1,5 @@
-import { Module } from "@nestjs/common";
+import { Module, type OnApplicationShutdown } from "@nestjs/common";
+import { stopTelemetry } from "@copilot/telemetry";
 import { createChatModel, loadLlmConfig } from "@copilot/llm";
 import { createConversationStore, createProposalStore, createUserClient, prepareWeek, verifyAccessToken } from "@copilot/db";
 import { createRemoteJWKSet } from "jose";
@@ -77,4 +78,9 @@ function required(name: string): string {
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  /** Le ultime tracce partono prima che il processo si chiuda. */
+  async onApplicationShutdown(): Promise<void> {
+    await stopTelemetry();
+  }
+}

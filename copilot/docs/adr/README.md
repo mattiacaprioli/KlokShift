@@ -17,5 +17,6 @@ Ogni scelta tecnica importante è un file numerato: contesto, opzioni, decisione
 | [0011](0011-scritture-con-rpc.md) | Scritture solo con RPC | Accettata |
 | [0012](0012-settimana-su-richiesta.md) | La settimana si prepara su richiesta, non con una routine | Accettata |
 | [0013](0013-argomenti-corretti-dal-codice.md) | Il codice corregge gli argomenti che il modello sbaglia | Accettata |
+| [0014](0014-tracce-opentelemetry.md) | Tracce con OpenTelemetry, senza dati personali | Accettata |
 
 Modello per una nuova ADR: copiare una esistente e mantenere le sezioni.

@@ -1,6 +1,8 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { StructuredToolInterface } from "@langchain/core/tools";
-import { createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
+import { recordError, tracer } from "@copilot/telemetry";
+import { context, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace, type Context } from "@opentelemetry/api";
+import { AIMessage, createAgent, createMiddleware, ToolMessage, toolCallLimitMiddleware } from "langchain";
 import { daysMentioned, normalize, weekdayOf, type Weekday } from "./days.js";
 import { dayPartFilter } from "./daypart.js";
 import { conversationVenue, type VenueRef } from "./venue.js";
@@ -70,6 +72,70 @@ export function toolCallLogger(log: ToolCallLogger) {
           durationMs: Math.round(performance.now() - started),
           ok,
         });
+      }
+    },
+  });
+}
+
+/** Il nome del modello per le tracce (ChatOllama, ChatMistralAI e i modelli finti dei test). */
+export function modelNameOf(model: BaseChatModel): string {
+  const name = (model as unknown as { model?: unknown }).model;
+  return typeof name === "string" ? name : model._llmType();
+}
+
+/**
+ * Le tracce del giro dell'agente (OpenTelemetry, convenzioni gen_ai): uno span per ogni
+ * chiamata al modello (tempi e token) e uno per ogni strumento (nome ed esito). Il genitore
+ * è la risposta (`copilot.reply`, in stream.ts): si passa a mano perché l'agente gira dentro
+ * un generatore, dove il contesto attivo non arriva da solo. Niente testo, niente argomenti.
+ */
+export function tracing(parent: Context, modelName: string) {
+  return createMiddleware({
+    name: "Tracing",
+    wrapModelCall: async (request, handler) => {
+      const span = tracer().startSpan(
+        `chat ${modelName}`,
+        { kind: SpanKind.CLIENT, attributes: { "gen_ai.operation.name": "chat", "gen_ai.request.model": modelName } },
+        parent,
+      );
+      try {
+        const response = await context.with(trace.setSpan(parent, span), () => handler(request));
+        if (AIMessage.isInstance(response)) {
+          const usage = response.usage_metadata;
+          if (usage) {
+            span.setAttribute("gen_ai.usage.input_tokens", usage.input_tokens);
+            span.setAttribute("gen_ai.usage.output_tokens", usage.output_tokens);
+          }
+          span.setAttribute("copilot.tool_calls", response.tool_calls?.length ?? 0);
+        }
+        return response;
+      } catch (err) {
+        recordError(span, err);
+        throw err;
+      } finally {
+        span.end();
+      }
+    },
+    wrapToolCall: async (request, handler) => {
+      const name = request.toolCall.name;
+      const span = tracer().startSpan(
+        `execute_tool ${name}`,
+        { kind: SpanKind.INTERNAL, attributes: { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name } },
+        parent,
+      );
+      try {
+        const result = await context.with(trace.setSpan(parent, span), () => handler(request));
+        // Un rifiuto (guardia o server MCP) non è un errore del programma, ma va visto.
+        const failed = ToolMessage.isInstance(result) && result.status === "error";
+        span.setAttribute("copilot.tool.ok", !failed);
+        if (failed) span.setStatus({ code: SpanStatusCode.ERROR });
+        return result;
+      } catch (err) {
+        span.setAttribute("copilot.tool.ok", false);
+        recordError(span, err);
+        throw err;
+      } finally {
+        span.end();
       }
     },
   });
@@ -200,6 +266,8 @@ export interface CopilotAgentOptions {
   venues?: VenueRef[];
   /** Oggi (AAAA-MM-GG, fuso italiano): la settimana da preparare non può essere passata. */
   today?: string;
+  /** Lo span della risposta: modello e strumenti diventano suoi figli nelle tracce. */
+  traceContext?: Context;
 }
 
 export function createCopilotAgent({
@@ -211,12 +279,15 @@ export function createCopilotAgent({
   venueId,
   venues = [],
   today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date()),
+  traceContext = ROOT_CONTEXT,
 }: CopilotAgentOptions) {
   return createAgent({
     model,
     tools,
     systemPrompt,
     middleware: [
+      // Il più esterno: misura tutto, anche i rifiuti delle guardie qui sotto.
+      tracing(traceContext, modelNameOf(model)),
       // Prima di tutto: così anche il log mostra il venueId usato davvero.
       conversationVenue(venueId, venues, userTexts.at(-1) ?? ""),
       upcomingWeek(today, userTexts.at(-1) ?? ""),
