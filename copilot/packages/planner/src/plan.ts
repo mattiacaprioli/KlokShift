@@ -1,7 +1,7 @@
-import { blockingOnly, validateAssignment } from "./validate.js";
+import { candidatesFor, weeklyContractMinutes, type Candidate } from "./candidates.js";
 import type { Violation } from "./rules.js";
-import type { Assignment, PlanningPerson, PlanningShift, PlanningSnapshot } from "./snapshot.js";
-import { formatDuration, minutesOf } from "./time.js";
+import type { Assignment, PlanningShift, PlanningSnapshot } from "./snapshot.js";
+import { formatDuration } from "./time.js";
 
 // Il pianificatore (ADR-0004): euristica deterministica, nessun modello, nessun caso.
 // 1. Tra i posti scoperti sceglie il più difficile: quello con meno persone possibili
@@ -55,65 +55,6 @@ function openSlots(snapshot: PlanningSnapshot): Slot[] {
     }
   }
   return slots;
-}
-
-/** Minuti della persona nella settimana: calendario (tutte le sedi) + bozza in costruzione. */
-function weekMinutes(snapshot: PlanningSnapshot, person: PlanningPerson, proposed: Assignment[]): number {
-  const inWeek = (startsAt: string) => startsAt.slice(0, 10) >= snapshot.week.from && startsAt.slice(0, 10) <= snapshot.week.to;
-  let total = 0;
-  for (const c of snapshot.commitments) {
-    if (c.memberId === person.memberId && inWeek(c.startsAt)) total += minutesOf(c.endsAt) - minutesOf(c.startsAt);
-  }
-  for (const a of proposed) {
-    if (a.venueMemberId !== person.venueMemberId) continue;
-    const s = snapshot.shifts.find((x) => x.id === a.shiftId);
-    if (s) total += minutesOf(s.endsAt) - minutesOf(s.startsAt);
-  }
-  return total;
-}
-
-/** Ore da contratto della settimana in minuti (il mese si divide su ~4,33 settimane), o null. */
-function weeklyContractMinutes(person: PlanningPerson): number | null {
-  const c = person.contract;
-  if (!c) return null;
-  if (c.period === "week") return c.hours * 60;
-  if (c.period === "day") return c.hours * 60 * 5;
-  return Math.round((c.hours * 60 * 12) / 52);
-}
-
-interface Candidate {
-  person: PlanningPerson;
-  warnings: Violation[];
-  minutes: number;
-  /** Minuti che mancano alle ore da contratto (più alto = più indicato); 0 senza contratto. */
-  room: number;
-}
-
-function candidatesFor(snapshot: PlanningSnapshot, proposed: Assignment[], slot: Slot): { ok: Candidate[]; blocked: Violation[] } {
-  const ok: Candidate[] = [];
-  const blocked: Violation[] = [];
-  for (const person of snapshot.people) {
-    const candidate: Assignment = { shiftId: slot.shift.id, venueMemberId: person.venueMemberId, roleId: slot.roleId };
-    const violations = validateAssignment(snapshot, proposed, candidate);
-    const blocking = blockingOnly(violations);
-    if (blocking.length > 0) {
-      blocked.push(...blocking);
-      continue;
-    }
-    const minutes = weekMinutes(snapshot, person, proposed);
-    const contract = weeklyContractMinutes(person);
-    ok.push({ person, warnings: violations, minutes, room: contract === null ? 0 : contract - minutes });
-  }
-  // Prima chi non ha avvisi, poi chi è più lontano dal contratto, poi chi ha meno ore, poi il nome.
-  ok.sort(
-    (a, b) =>
-      Number(a.warnings.length > 0) - Number(b.warnings.length > 0) ||
-      b.room - a.room ||
-      a.minutes - b.minutes ||
-      a.person.name.localeCompare(b.person.name, "it") ||
-      a.person.venueMemberId.localeCompare(b.person.venueMemberId),
-  );
-  return { ok, blocked };
 }
 
 function reasonFor(c: Candidate, slot: Slot, options: PlanOptions): string {
@@ -188,7 +129,7 @@ export function planWeek(snapshot: PlanningSnapshot, options: PlanOptions = {}):
       shiftId: slot.shift.id,
       roleId: slot.roleId,
       missing: slot.missing,
-      reason: uncoveredReason(candidatesFor(snapshot, assignments, slot).blocked, slot, snapshot),
+      reason: uncoveredReason(candidatesFor(snapshot, assignments, slot).blocked.flatMap((b) => b.violations), slot, snapshot),
     }));
 
   return { assignments, uncovered };

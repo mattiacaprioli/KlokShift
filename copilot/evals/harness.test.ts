@@ -1,6 +1,8 @@
+import { findReplacements } from "@copilot/db";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { CASES } from "./cases.js";
+import { createFakeSupabase } from "./fake-supabase.js";
 import { runCase, type EvalCase } from "./harness.js";
 import { CENTRO, PORTO } from "./world.js";
 
@@ -82,5 +84,36 @@ describe("mondo di prova + server MCP vero", () => {
   it("i controlli bocciano davvero: una risposta senza strumenti non passa «chi lavora sabato»", async () => {
     const { failed } = await passes(byId("chi-lavora-sabato"), scripted());
     expect(failed).toContain("list_shifts copre 2026-12-19");
+  });
+});
+
+describe("chi può sostituire (US-09) nel mondo di prova", () => {
+  it("le risposte attese dalle eval sono quelle vere", async () => {
+    const { supabase } = createFakeSupabase();
+    const find = (input: Omit<Parameters<typeof findReplacements>[1], "venueId">) => findReplacements(supabase, { venueId: CENTRO, ...input });
+
+    // Sara venerdì a pranzo: solo Marco ha Cucina, ma supera il contratto (avviso).
+    const sara = await find({ date: "2026-12-18", shift: "pranzo", person: "Sara" });
+    expect(sara).toMatchObject({ role: "Cucina", published: true, replacing: "Sara Verdi" });
+    expect(sara.candidates.map((c) => c.name)).toEqual(["Marco Neri"]);
+    expect(sara.candidates[0]!.warnings[0]).toMatch(/ore da contratto/);
+
+    // Luca sabato a cena: Paolo è già nel turno, resta Giulia.
+    const luca = await find({ date: "2026-12-19", shift: "cena", person: "Luca" });
+    expect(luca.candidates.map((c) => c.name)).toEqual(["Giulia Rossi"]);
+
+    // Anna al bar sabato: l'unico altro barman (Luca) è nella stessa cena.
+    const anna = await find({ date: "2026-12-19", person: "Anna" });
+    expect(anna.candidates).toEqual([]);
+  });
+
+  it("il caso passa con le chiamate giuste", async () => {
+    const { failed, result } = await passes(
+      byId("cambio-luca-sabato"),
+      scripted({ name: "klokshift_find_replacements", args: { venueId: CENTRO, date: "2026-12-19", person: "Luca", shift: "cena" } }),
+    );
+    expect(result.tools.map((t) => [t.tool, t.ok])).toEqual([["find_replacements", true]]);
+    // Il modello finto ripete il risultato dello strumento: anche «Giulia» c'è.
+    expect(failed).toEqual([]);
   });
 });

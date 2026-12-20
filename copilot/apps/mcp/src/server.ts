@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { checkPeriod, fail, isoDate, MAX_DAYS, NO_VENUE_ACCESS, ok, safely } from "./result.js";
 import { registerProposalTools } from "./proposals.js";
+import { registerReplacementTools } from "./replacements.js";
 import { registerStaffTools } from "./staff.js";
 import { traceTools } from "./tracing.js";
 
@@ -175,6 +176,7 @@ export function buildServer(
 
   registerStaffTools(server, supabase);
   registerProposalTools(server, supabase);
+  registerReplacementTools(server, supabase);
 
   return server;
 }

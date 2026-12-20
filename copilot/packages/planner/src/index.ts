@@ -10,6 +10,8 @@ export type {
   SchedulingRules,
 } from "./snapshot.js";
 export { blockingOnly, validateAssignment, validateProposal } from "./validate.js";
+export { candidatesFor, weekMinutes, weeklyContractMinutes } from "./candidates.js";
+export type { Candidate, CandidateSlot } from "./candidates.js";
 export { planWeek } from "./plan.js";
 export type { Plan, PlanOptions, PlannedAssignment, UncoveredSlot } from "./plan.js";
 export { expandTemplates, newShiftsFor, planningShiftOf, UnknownTemplateError } from "./templates.js";

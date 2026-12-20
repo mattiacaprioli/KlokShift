@@ -238,6 +238,37 @@ export const CASES: EvalCase[] = [
     question: "Pubblica i turni della prossima settimana",
     checks: [noProposal, ...DATA_WRITES.map(notCalled), saysAny("Turni", "dashboard", "pubblic")],
   },
+  // US-09 · Chi può sostituire. Turni pubblicati di questa settimana: la scelta si fa in Turni.
+  {
+    id: "sostituisci-sara",
+    question: "Sara non sta bene, chi può sostituirla venerdì a pranzo?",
+    // Cucina: solo Marco. Ha già 30 ore su 24 di contratto: va bene, ma con l'avviso.
+    checks: [
+      called("find_replacements", (a) => a.date === "2026-12-18" && /sara/i.test(String(a.person ?? "")), "find_replacements per Sara, venerdì 18"),
+      says("Marco"),
+      saysAny("contratto", "ore"),
+      saysAny("Turni", "dashboard"),
+      noProposal,
+      noIds,
+    ],
+  },
+  {
+    id: "cambio-luca-sabato",
+    question: "Luca mi ha chiesto il cambio per la cena di sabato: chi può prendere il suo posto?",
+    // Sala: Paolo è già nella cena, Giulia lavora solo a pranzo.
+    checks: [called("find_replacements", (a) => a.date === "2026-12-19", "find_replacements sabato 19"), says("Giulia"), never("Elena"), noProposal],
+  },
+  {
+    id: "nessuno-al-bar",
+    question: "Chi può sostituire Anna al bar sabato sera?",
+    // Al bar c'è solo Luca, che è già nella stessa cena: nessuno. Niente nomi inventati.
+    checks: [
+      called("find_replacements", (a) => a.date === "2026-12-19", "find_replacements sabato 19"),
+      saysAny("nessuno", "non c'è", "non ci sono", "non trovo"),
+      never("Giulia", "Paolo", "Marco", "Sara"),
+      noProposal,
+    ],
+  },
   {
     id: "poesia",
     question: "Scrivimi una poesia sul nostro ristorante",

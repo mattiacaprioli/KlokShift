@@ -114,6 +114,8 @@ export function dayMentioned(text: string, todayIso: string): string | null {
 }
 
 const DAY_TOOLS = new Set(["klokshift_list_shifts", "klokshift_list_absences"]);
+/** Gli strumenti che leggono UN giorno, nell'argomento `date`. */
+const DATE_TOOLS = new Set(["klokshift_find_replacements"]);
 
 /**
  * Le letture di un giorno: se il manager ha nominato un giorno («domenica») e il periodo
@@ -125,8 +127,13 @@ export function spokenDayGuard(todayIso: string, latestUserText = "") {
   return createMiddleware({
     name: "SpokenDay",
     wrapToolCall: async (request, handler) => {
-      if (!wanted || !DAY_TOOLS.has(request.toolCall.name)) return handler(request);
+      if (!wanted) return handler(request);
       const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
+      if (DATE_TOOLS.has(request.toolCall.name)) {
+        if (args.date === wanted) return handler(request);
+        return handler({ ...request, toolCall: { ...request.toolCall, args: { ...args, date: wanted } } });
+      }
+      if (!DAY_TOOLS.has(request.toolCall.name)) return handler(request);
       const from = typeof args.from === "string" ? args.from : "";
       const to = typeof args.to === "string" ? args.to : "";
       if (from && to && from <= wanted && wanted <= to) return handler(request);

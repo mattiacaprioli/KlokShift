@@ -52,3 +52,6 @@ export type {
 
 export { ChangeError, changeProposal, dayOfWeek, findPerson } from "./change.js";
 export type { ChangeErrorCode, ChangeProposalInput, ChangeProposalResult, ProposalChange } from "./change.js";
+
+export { findReplacements, ReplacementError } from "./replacements.js";
+export type { FindReplacementsInput, FindReplacementsResult, ReplacementCandidate, ReplacementErrorCode } from "./replacements.js";

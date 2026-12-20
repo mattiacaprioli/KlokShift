@@ -28,11 +28,13 @@ const TOOL_LABELS: Record<string, string> = {
   klokshift_list_shift_templates: "Leggo i modelli di turno",
   klokshift_list_week_templates: "Leggo i modelli di settimana",
   klokshift_change_proposal: "Cambio la bozza",
+  klokshift_find_replacements: "Cerco chi può sostituire",
 };
 
 const PROPOSE_TOOL = "klokshift_propose_schedule";
 const CHANGE_TOOL = "klokshift_change_proposal";
 const TEMPLATES_TOOL = "klokshift_list_shift_templates";
+const REPLACEMENTS_TOOL = "klokshift_find_replacements";
 
 /** Dal risultato di propose_schedule all'evento `proposal` (null se non ha creato una bozza). */
 export function proposalEventOf(content: unknown): SseEvent | null {
@@ -126,6 +128,49 @@ export function changeReplyOf(content: unknown): string | null {
   if ((data.uncoveredPositions ?? 0) > 0) lines.push(`- **Posti scoperti**: ${data.uncoveredPositions}`);
   for (const w of data.warnings ?? []) lines.push(`- **Avviso**: ${w}`);
   lines.push("", "È una nuova versione della bozza: niente cambia finché non la approvi.");
+  return lines.join("\n");
+}
+
+interface ReplacementsResult {
+  shift?: string;
+  published?: boolean;
+  role?: string | null;
+  replacing?: string | null;
+  candidates?: { name: string; weekHours: string; contractHours: string | null; warnings: string[] }[];
+  unavailable?: { name: string; reason: string }[];
+}
+
+/**
+ * La risposta a «chi può sostituire…» (US-09), scritta dal codice come quella della bozza:
+ * il modello piccolo ricopiava la nota per sé («di' al manager i motivi di unavailable») e
+ * aggiungeva dettagli inventati. Qui: i candidati nell'ordine, chi non può e perché, come fare.
+ */
+export function replacementsReplyOf(content: unknown): string | null {
+  if (typeof content !== "string") return null;
+  let data: ReplacementsResult;
+  try {
+    data = JSON.parse(content) as ReplacementsResult;
+  } catch {
+    return null;
+  }
+  if (typeof data.shift !== "string" || !Array.isArray(data.candidates)) return null;
+  const what = `${data.replacing ? `sostituire ${data.replacing}` : "coprire il posto"} · ${data.shift}${data.role ? ` (${data.role})` : ""}`;
+  const unavailable = (data.unavailable ?? []).map((u) => `- ${u.name}: ${u.reason.startsWith(`${u.name} `) ? u.reason.slice(u.name.length + 1) : u.reason}`);
+  if (data.candidates.length === 0) {
+    return [`Per ${what} non trovo nessuno che rispetti le regole della sede.`, ...(unavailable.length > 0 ? ["", ...unavailable] : [])].join("\n");
+  }
+  const lines = [`Per ${what} possono:`, ""];
+  data.candidates.forEach((c, i) => {
+    const hours = c.contractHours ? `${c.weekHours} su ${c.contractHours} di contratto questa settimana` : `${c.weekHours} questa settimana`;
+    lines.push(`${i + 1}. **${c.name}** · ${hours}${c.warnings.length > 0 ? `. Avviso: ${c.warnings.join(" ")}` : ""}`);
+  });
+  if (unavailable.length > 0) lines.push("", "Non possono:", ...unavailable);
+  lines.push(
+    "",
+    data.published
+      ? "Il turno è pubblicato: la sostituzione la fai in Turni, aprendo il turno. Chi entra riceve la notifica."
+      : "Il turno è in bozza: la sostituzione la fai in Turni, aprendo il turno.",
+  );
   return lines.join("\n");
 }
 
@@ -235,6 +280,7 @@ type ReplyOutcome =
   | "answered"
   | "proposal"
   | "templates"
+  | "replacements"
   | "out_of_scope"
   | "empty"
   | "too_many_steps"
@@ -374,6 +420,15 @@ async function* reply(
             if (!ToolMessage.isInstance(m)) continue;
             yield { type: "tool_end", tool: m.name ?? "", ok: m.status !== "error" };
             if (m.name === TEMPLATES_TOOL && m.status !== "error") lastTemplates = m.content;
+            // Chi può sostituire: la risposta la scrive il codice, il turno finisce qui.
+            if (m.name === REPLACEMENTS_TOOL && m.status !== "error") {
+              const reply = replacementsReplyOf(m.content);
+              if (reply) {
+                yield { type: "token", text: polishAnswer(reply, now) };
+                trail.outcome = "replacements";
+                return true;
+              }
+            }
             // La bozza creata: la dashboard ci appoggia il riquadro per approvarla, la risposta
             // la scrive il codice e il turno finisce qui (il modello non aggiunge altro).
             if ((m.name === PROPOSE_TOOL || m.name === CHANGE_TOOL) && m.status !== "error") {

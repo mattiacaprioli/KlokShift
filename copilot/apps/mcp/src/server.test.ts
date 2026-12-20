@@ -80,11 +80,12 @@ afterEach(async () => {
 });
 
 describe("tool MCP: sedi e turni", () => {
-  it("espone 10 tool: 8 di sola lettura, e le due sulla bozza che non toccano i turni", async () => {
+  it("espone 11 tool: 9 di sola lettura, e le due sulla bozza che non toccano i turni", async () => {
     await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "change_proposal",
+      "find_replacements",
       "get_shift",
       "get_worked_hours",
       "list_absences",

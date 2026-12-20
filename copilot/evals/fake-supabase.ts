@@ -209,7 +209,17 @@ export function createFakeSupabase(seedProposals: Omit<StoredProposal, "created_
     }
     const table = tables[path];
     if (!table) return json({ message: `Tabella non presente nel mondo di prova: ${path}` }, 404);
-    return json(applyFilters(table(), url.searchParams));
+    const rows = applyFilters(table(), url.searchParams);
+    // find_replacements legge le assegnazioni come PostgREST: assignments:shift_assignments(id, venue_member_id, role_id, status).
+    if (path === "shifts" && url.searchParams.get("select")?.includes("assignments:shift_assignments")) {
+      return json(
+        rows.map((r) => ({
+          ...r,
+          assignments: (r.assignments as ShiftRow["assignments"]).map((a) => ({ id: a.id, venue_member_id: a.venueMemberId, role_id: a.roleId, status: a.status })),
+        })),
+      );
+    }
+    return json(rows);
   };
 
   const supabase = createUserClient({ url: "https://eval.supabase.co", publishableKey: "pk", fetch: fetch as typeof globalThis.fetch }, "eval");

@@ -3,7 +3,7 @@ import { tool } from "@langchain/core/tools";
 import { FakeToolCallingModel } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, SCOPE_REPLY, streamCopilotReply, templatesReplyOf } from "./stream.js";
+import { changeReplyOf, ERRORS, isUngroundedAnswer, proposalEventOf, proposalReplyOf, replacementsReplyOf, SCOPE_REPLY, streamCopilotReply, templatesReplyOf } from "./stream.js";
 
 const listVenues = tool(async () => JSON.stringify({ venues: [{ id: "v1", name: "Centro" }] }), {
   name: "klokshift_list_venues",
@@ -250,5 +250,52 @@ describe("templatesReplyOf", () => {
   it("senza modelli lo dice; con un risultato strano non risponde", () => {
     expect(templatesReplyOf(JSON.stringify({ templates: [] }))).toMatch(/non ha modelli/);
     expect(templatesReplyOf(null)).toBeNull();
+  });
+});
+
+describe("replacementsReplyOf", () => {
+  const result = {
+    shift: "sabato 19 dicembre, Cena 18:00–23:00",
+    published: true,
+    role: "Sala",
+    replacing: "Andrea Rossi",
+    candidates: [
+      { name: "Dario Neri", weekHours: "0 h", contractHours: "20 h", warnings: [] },
+      { name: "Carlo Bianchi", weekHours: "38 h", contractHours: "40 h", warnings: ["Carlo Bianchi supererebbe le ore da contratto (43 h su 40 h a settimana)."] },
+    ],
+    unavailable: [{ name: "Fabio Gallo", reason: "Fabio Gallo è assente in quella data." }],
+  };
+
+  it("i candidati in ordine con le ore, chi non può e come fare", () => {
+    const reply = replacementsReplyOf(JSON.stringify(result))!;
+    expect(reply).toContain("Per sostituire Andrea Rossi · sabato 19 dicembre, Cena 18:00–23:00 (Sala) possono:");
+    expect(reply).toContain("1. **Dario Neri** · 0 h su 20 h di contratto questa settimana");
+    expect(reply).toContain("2. **Carlo Bianchi** · 38 h su 40 h di contratto questa settimana. Avviso: Carlo Bianchi supererebbe");
+    expect(reply).toContain("- Fabio Gallo: è assente in quella data.");
+    expect(reply).toContain("in Turni");
+  });
+
+  it("nessun candidato: lo dice, con i motivi; turno in bozza: anche lì si fa in Turni", () => {
+    expect(replacementsReplyOf(JSON.stringify({ ...result, candidates: [] }))).toBe(
+      "Per sostituire Andrea Rossi · sabato 19 dicembre, Cena 18:00–23:00 (Sala) non trovo nessuno che rispetti le regole della sede.\n\n- Fabio Gallo: è assente in quella data.",
+    );
+    expect(replacementsReplyOf(JSON.stringify({ ...result, published: false }))).toContain("Il turno è in bozza: la sostituzione la fai in Turni");
+    expect(replacementsReplyOf("Non hai accesso a questa sede.")).toBeNull();
+  });
+
+  it("la risposta la scrive il codice e il turno finisce lì", async () => {
+    const findReplacements = tool(async () => JSON.stringify(result), {
+      name: "klokshift_find_replacements",
+      description: "Chi può sostituire",
+      schema: z.object({ date: z.string() }),
+    });
+    const model = new FakeToolCallingModel({ toolCalls: [[{ name: "klokshift_find_replacements", args: { date: "2026-12-19" }, id: "c1" }], [], []] });
+    const events = await collect(
+      streamCopilotReply(input, { model, openTools: async () => ({ tools: [findReplacements], close: async () => {} }) }),
+    );
+    const tokens = events.filter((e) => e.type === "token");
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ text: expect.stringContaining("**Dario Neri**") });
+    expect(events).toContainEqual({ type: "tool_start", tool: "klokshift_find_replacements", label: "Cerco chi può sostituire" });
   });
 });

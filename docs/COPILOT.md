@@ -79,7 +79,7 @@ Ore lavorate e timbrature richiedono anche `can_hours`; dati di contratto anche 
 | US-06 | Bozza della settimana | Solo turni in bozza con posti scoperti; entro 60 s; motivazione per ogni assegnazione; elenco dei posti non coperti; nessuna scrittura prima dell'ok; una modifica crea una nuova versione |
 | US-07 | Approvare | Tutto o in parte; ricontrollo sui dati attuali; conflitti → nessuna scrittura senza conferma; RPC `apply_copilot_proposal` in una transazione |
 | US-08 | Rifiutare | Stato `rejected` con nota, nessuna scrittura |
-| US-09 | Coprire un posto | Candidati che passano R1–R9, ordinati per distanza dalle ore da contratto; la scelta diventa una bozza |
+| US-09 | Coprire un posto ✅ | Candidati che passano R1–R8, ordinati per distanza dalle ore da contratto, con chi non può e perché; la sostituzione la fa il manager in Turni |
 | US-10 | Prepara con il Copilot (pulsante in Turni) | Settimana non ancora iniziata; da: settimana prima, modello di settimana, solo turni in bozza; stessa bozza della chat, senza LLM; `source = 'button'`; si apre nella griglia |
 | US-11 | Regole della sede | Riposo minimo e ore massime; default 0 |
 | US-12 | Registro | Ogni domanda, tool, bozza, approvazione, con utente e orario |
@@ -121,7 +121,7 @@ Il workspace arriva dal token, mai dagli argomenti. Nessun tool scrive turni o a
 | `list_week_templates` | `venueId` — modelli di settimana: nome, quanti turni, in quali giorni | `can_shifts` | No |
 | `propose_schedule` | `venueId`, `weekStart`, `templates?` (modelli + giorni), `copyFromWeek?`, `weekTemplate?` (**nome** del modello) | `can_shifts` | Solo bozza |
 | `change_proposal` | `venueId`, `weekStart?` (una data della settimana; senza, l'ultima bozza), `changes[]`: `person`, `day`, `shift?`, `replace?`, `remove?` — nomi e giorni come li scrive il manager | `can_shifts` | Solo bozza (nuova versione) |
-| `find_replacements` | US-09, non ancora fatto | `can_shifts` | No |
+| `find_replacements` | `venueId`, `date`, `shift?`, `person?` (chi va sostituito), `role?` — candidati che passano R1–R8, in ordine (prima chi non ha avvisi, poi chi è più lontano dalle ore da contratto); chi non può e perché. La risposta la scrive il codice; la sostituzione si fa in Turni | `can_shifts` | No |
 
 `propose_schedule` e il pulsante in Turni usano la stessa funzione, `prepareWeek` in `packages/db`: stessa bozza per le due strade.
 
@@ -271,9 +271,9 @@ Su AWS: ECS Fargate, Secrets Manager (niente Redis: la routine è scartata, ADR-
 | --- | --- | --- |
 | Unit | Regole R1–R11 e casi limite (mezzanotte, assenze parziali, chiusure annuali, riposo 0) | Ogni PR |
 | Isolamento | Ogni tool MCP: azienda A non vede B; `scope = selected` non vede altre sedi | Ogni PR |
-| Server MCP | Schemi dei 10 tool, errori come `isError` | Ogni PR |
+| Server MCP | Schemi degli 11 tool, errori come `isError` | Ogni PR |
 | Agente | Scelta dei tool, limiti, "servizio non disponibile" con modello finto | Ogni PR |
-| Eval | `yarn eval` (`copilot/evals`): domande con risposta attesa su un'azienda di prova, vero server MCP, modello del `.env`; controlla strumenti e argomenti, nomi e date, bozze senza violazioni R1–R9. 30 domande: dati, seguiti, altra sede, permessi mancanti, bozze, fuori ambito, prompt injection. 30/30 con qwen3:8b | Prima e dopo ogni modifica a prompt, strumenti o modello; prima di ogni rilascio |
+| Eval | `yarn eval` (`copilot/evals`): domande con risposta attesa su un'azienda di prova, vero server MCP, modello del `.env`; controlla strumenti e argomenti, nomi e date, bozze senza violazioni R1–R9. 33 domande: dati, seguiti, altra sede, permessi mancanti, bozze, sostituzioni, fuori ambito, prompt injection. 30/30 con qwen3:8b prima delle sostituzioni | Prima e dopo ogni modifica a prompt, strumenti o modello; prima di ogni rilascio |
 | End-to-end | Bozza → apri → approva → assegnazioni nel calendario (Playwright, staging) | Prima di ogni rilascio |
 
 Un rilascio parte solo con eval almeno uguali alla versione precedente.

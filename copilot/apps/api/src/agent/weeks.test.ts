@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayMentioned, firstDateMentioned, mondayOf, upcomingWeekStart } from "./weeks.js";
+import { dayMentioned, firstDateMentioned, mondayOf, spokenDayGuard, upcomingWeekStart } from "./weeks.js";
 
 const TODAY = "2026-12-13"; // domenica
 
@@ -56,4 +56,28 @@ describe("dayMentioned", () => {
     ["sabato e domenica", null],
     ["la prossima settimana", null],
   ])("%s → %s", (text, expected) => expect(dayMentioned(text, WED)).toBe(expected));
+});
+
+describe("spokenDayGuard con find_replacements", () => {
+  const callWith = async (text: string, args: Record<string, unknown>) => {
+    const seen: Record<string, unknown>[] = [];
+    const guard = spokenDayGuard("2026-12-16", text);
+    await guard.wrapToolCall!(
+      { toolCall: { name: "klokshift_find_replacements", args, id: "c1" } } as never,
+      async (request) => {
+        seen.push(request.toolCall.args as Record<string, unknown>);
+        return "ok" as never;
+      },
+    );
+    return seen[0];
+  };
+
+  it("il giorno detto dal manager vince sulla data scelta dal modello", async () => {
+    expect(await callWith("Sara è malata sabato, chi la sostituisce?", { venueId: "v", date: "2026-12-26" })).toMatchObject({ date: "2026-12-19" });
+    expect(await callWith("chi può fare la cena di sabato 26?", { venueId: "v", date: "2026-12-19" })).toMatchObject({ date: "2026-12-26" });
+  });
+
+  it("senza un giorno nel messaggio non tocca niente", async () => {
+    expect(await callWith("chi può sostituirla?", { venueId: "v", date: "2026-12-26" })).toMatchObject({ date: "2026-12-26" });
+  });
 });
