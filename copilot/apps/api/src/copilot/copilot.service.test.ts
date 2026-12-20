@@ -57,6 +57,23 @@ describe("CopilotService.reply", () => {
     expect(messages.at(-1)).toMatchObject({ role: "assistant", proposal: { id: "p-1", summary: "3 posti coperti" } });
   });
 
+  it("la risposta ricorda gli strumenti usati, con l'esito (registro US-12)", async () => {
+    const { service, messages } = setup([
+      { type: "tool_start", tool: "klokshift_list_shifts", label: "Controllo i turni" },
+      { type: "tool_end", tool: "klokshift_list_shifts", ok: true },
+      { type: "tool_start", tool: "klokshift_get_worked_hours", label: "Calcolo le ore" },
+      { type: "tool_end", tool: "klokshift_get_worked_hours", ok: false },
+      ...answer("Lavorano Emma e Luca."),
+    ]);
+    await drain((await service.reply(request("Chi lavora sabato?")))!);
+    expect(messages.at(-1)).toMatchObject({
+      tools: [
+        { tool: "list_shifts", ok: true, ms: expect.any(Number) },
+        { tool: "get_worked_hours", ok: false, ms: expect.any(Number) },
+      ],
+    });
+  });
+
   it("al secondo messaggio il modello vede lo storico, e la sede della chat", async () => {
     const { service, inputs } = setup(answer("Lavorano Emma e Luca."));
     await drain((await service.reply(request("Chi lavora sabato?")))!);

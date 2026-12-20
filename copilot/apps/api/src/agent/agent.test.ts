@@ -1,8 +1,8 @@
 import { tool } from "@langchain/core/tools";
-import { AIMessage, createAgent, createMiddleware, FakeToolCallingModel, ToolMessage } from "langchain";
+import { AIMessage, createAgent, createMiddleware, FakeToolCallingModel, HumanMessage, ToolMessage } from "langchain";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { asksSingleShiftChange, createCopilotAgent, MAX_TOOL_CALLS, shiftWasSaid, toolResultToText } from "./agent.js";
+import { asksSingleShiftChange, createCopilotAgent, isTimeout, MAX_TOOL_CALLS, shiftWasSaid, toolResultToText } from "./agent.js";
 import { dayPartMentioned, inPart } from "./daypart.js";
 
 // Un tool finto con lo stesso nome che avrà quello vero (prefisso "klokshift_" dall'adapter MCP).
@@ -174,5 +174,54 @@ describe("parte del giorno", () => {
     expect(inPart("18:00:00", "sera")).toBe(true);
     expect(inPart("11:00:00", "sera")).toBe(false);
     expect(inPart("09:00:00", "mattina")).toBe(true);
+  });
+});
+
+describe("nuovo tentativo sui timeout (specifica §15)", () => {
+  // Come lo lancia @langchain/mcp-adapters: «Error calling tool …», con l'errore dell'SDK come causa.
+  const timedOut = () => new Error("Error calling tool list_shifts: SdkError: Request timed out", { cause: new Error("Request timed out") });
+
+  it("riconosce un timeout, anche dentro la causa, e non gli altri errori", () => {
+    expect(isTimeout(timedOut())).toBe(true);
+    expect(isTimeout(new Error("Tool failed", { cause: new Error("ETIMEDOUT") }))).toBe(true);
+    expect(isTimeout(new Error("Non hai accesso a questa sede."))).toBe(false);
+  });
+
+  async function run(name: string, failures: number) {
+    let calls = 0;
+    const t = tool(
+      async () => {
+        calls++;
+        if (calls <= failures) throw timedOut();
+        return "ok";
+      },
+      { name, description: "Strumento", schema: z.object({}) },
+    );
+    const agent = createCopilotAgent({
+      model: new FakeToolCallingModel({ toolCalls: [[{ name, args: {}, id: "c1" }], []] }),
+      tools: [t],
+      systemPrompt: "Test",
+      logToolCall: () => {},
+    });
+    const result = await agent.invoke({ messages: [new HumanMessage("Ciao")] });
+    const reply = result.messages.find((m) => ToolMessage.isInstance(m)) as ToolMessage;
+    return { calls, reply };
+  }
+
+  it("una lettura che va in timeout si ripete una volta", async () => {
+    const once = await run("klokshift_list_shifts", 1);
+    expect(once.calls).toBe(2);
+    expect(once.reply.status).not.toBe("error");
+
+    const twice = await run("klokshift_list_shifts", 2);
+    expect(twice.calls).toBe(2); // una volta sola: poi l'errore va al modello, non alla chat
+    expect(twice.reply.status).toBe("error");
+    expect(String(twice.reply.content)).toMatch(/non ha risposto in tempo/);
+  });
+
+  it("una scrittura non si ripete: il manager controlla le bozze", async () => {
+    const write = await run("klokshift_propose_schedule", 1);
+    expect(write.calls).toBe(1);
+    expect(String(write.reply.content)).toMatch(/Bozze dei turni/);
   });
 });

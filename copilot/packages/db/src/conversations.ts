@@ -21,6 +21,15 @@ export interface MessageProposal {
   summary: string;
 }
 
+/** Uno strumento usato da una risposta, per il registro (US-12): mai argomenti né risultati. */
+export interface MessageToolCall {
+  /** Senza il prefisso del server: «list_shifts». */
+  tool: string;
+  ok: boolean;
+  /** Quanto ci ha messo, in millisecondi. */
+  ms: number;
+}
+
 export interface StoredMessage {
   id: string;
   role: MessageRole;
@@ -48,7 +57,14 @@ export interface ConversationStore {
   get(id: string): Promise<Conversation | null>;
   /** Gli ultimi `limit` messaggi, dal più vecchio al più nuovo. */
   messages(id: string, limit: number): Promise<StoredMessage[]>;
-  addMessage(id: string, role: MessageRole, content: string, status?: MessageStatus, proposal?: MessageProposal): Promise<string>;
+  addMessage(
+    id: string,
+    role: MessageRole,
+    content: string,
+    status?: MessageStatus,
+    proposal?: MessageProposal,
+    tools?: MessageToolCall[],
+  ): Promise<string>;
   /** Elimina una MIA conversazione, con i messaggi. not_found se non c'è o non è mia. */
   remove(id: string): Promise<void>;
 }
@@ -136,13 +152,15 @@ export function createConversationStore(supabase: SupabaseClient): ConversationS
         }));
     },
 
-    async addMessage(id, role, content, status = "complete", proposal) {
+    async addMessage(id, role, content, status = "complete", proposal, tools) {
       const { data, error } = await supabase.rpc("add_copilot_message", {
         p_conversation: id,
         p_role: role,
         p_content: content,
         p_status: status,
         ...(proposal ? { p_proposal: proposal } : {}),
+        // Solo se ce ne sono: le risposte senza strumenti chiamano la RPC come prima.
+        ...(tools && tools.length > 0 ? { p_tools: tools.slice(0, 16) } : {}),
       });
       if (error) fail(error);
       return data as string;

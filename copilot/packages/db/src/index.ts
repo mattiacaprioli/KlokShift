@@ -14,6 +14,7 @@ export type {
   ConversationErrorCode,
   ConversationStore,
   MessageProposal,
+  MessageToolCall,
   MessageRole,
   MessageStatus,
   StoredMessage,

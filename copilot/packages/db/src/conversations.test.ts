@@ -78,6 +78,14 @@ describe("createConversationStore", () => {
     expect(calls[0]?.body).toMatchObject({ p_proposal: { id: "p-1", summary: "3 posti coperti" } });
   });
 
+  it("la risposta salva gli strumenti usati; senza strumenti la chiamata resta quella di prima", async () => {
+    const { store, calls } = storeAnswering(200, "m-3");
+    await store.addMessage("conv-1", "assistant", "Sabato lavora Giulia.", "complete", undefined, [{ tool: "list_shifts", ok: true, ms: 120 }]);
+    expect(calls[0]?.body).toMatchObject({ p_tools: [{ tool: "list_shifts", ok: true, ms: 120 }] });
+    await store.addMessage("conv-1", "assistant", "Ciao.", "complete", undefined, []);
+    expect(calls[1]?.body).not.toHaveProperty("p_tools");
+  });
+
   it("l'elenco parte dall'ultima conversazione usata", async () => {
     const { store, calls } = storeAnswering(200, [
       { id: "c2", venue_id: "v", title: "Chi lavora sabato?", created_at: "t1", last_message_at: "t3" },

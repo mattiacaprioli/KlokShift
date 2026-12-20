@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { SseEvent } from "@copilot/contracts";
-import type { Conversation, ConversationStore, MessageProposal, MessageStatus, StoredMessage } from "@copilot/db";
+import type { Conversation, ConversationStore, MessageProposal, MessageStatus, MessageToolCall, StoredMessage } from "@copilot/db";
 import type { CopilotInput } from "../agent/stream.js";
 
 // Lo storico intorno al Copilot: prima della risposta salva la domanda e carica i
@@ -83,9 +83,17 @@ export class CopilotService {
     let proposal: MessageProposal | undefined;
     let sawError = false;
     let sawDone = false;
+    // Il registro degli strumenti (US-12): nome, esito e tempo, dagli stessi eventi della chat.
+    const tools: MessageToolCall[] = [];
+    const started = new Map<string, number[]>();
     try {
       for await (const event of this.runner(input)) {
         if (event.type === "token") text += event.text;
+        if (event.type === "tool_start") started.set(event.tool, [...(started.get(event.tool) ?? []), Date.now()]);
+        if (event.type === "tool_end") {
+          const since = started.get(event.tool)?.shift();
+          tools.push({ tool: event.tool.replace(/^klokshift_/, ""), ok: event.ok, ms: since === undefined ? 0 : Math.min(Date.now() - since, 600_000) });
+        }
         if (event.type === "proposal") proposal = { id: event.proposalId, summary: event.summary.slice(0, 200) };
         if (event.type === "error") sawError = true;
         if (event.type === "done") sawDone = true;
@@ -98,7 +106,7 @@ export class CopilotService {
       // Gira anche se il manager chiude la chat a metà (il controller interrompe il ciclo).
       const status: MessageStatus = sawError ? "error" : sawDone ? "complete" : "aborted";
       try {
-        await store.addMessage(input.conversationId, "assistant", text.slice(0, MAX_CONTENT), status, proposal);
+        await store.addMessage(input.conversationId, "assistant", text.slice(0, MAX_CONTENT), status, proposal, tools);
       } catch (err) {
         // Perdere il salvataggio è meno grave che rompere una risposta già inviata.
         console.error("Risposta del Copilot non salvata", err);

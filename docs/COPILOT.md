@@ -82,7 +82,7 @@ Ore lavorate e timbrature richiedono anche `can_hours`; dati di contratto anche 
 | US-09 | Coprire un posto ✅ | Candidati che passano R1–R8, ordinati per distanza dalle ore da contratto, con chi non può e perché; la sostituzione la fa il manager in Turni |
 | US-10 | Prepara con il Copilot (pulsante in Turni) | Settimana non ancora iniziata; da: settimana prima, modello di settimana, solo turni in bozza; stessa bozza della chat, senza LLM; `source = 'button'`; si apre nella griglia |
 | US-11 | Regole della sede | Riposo minimo e ore massime; default 0 |
-| US-12 | Registro | Ogni domanda, tool, bozza, approvazione, con utente e orario |
+| US-12 | Registro ✅ | Ogni domanda, tool, bozza, approvazione, con utente e orario. Gli strumenti stanno con la risposta (`ai_messages.tools`: nome, esito, millisecondi; mai argomenti o risultati) |
 | US-13 | Turni dai modelli (M3b) | Turni da `shift_templates` e assegnazioni nella stessa bozza; i giorni li dice il manager (se mancano il Copilot li chiede) |
 | US-14 | Come la settimana scorsa (M4) | Ripete i turni veri di un'altra settimana (non annullati, non fuori turno, non registrati a posteriori); persone scelte da capo |
 | US-15 | Modelli di settimana (M4) | «Salva come modello di settimana» in Turni (max 20 per sede, senza persone); il Copilot li usa per nome |
@@ -158,7 +158,7 @@ Tutto in `supabase/migrations`, con RLS e scritture solo via RPC.
 | --- | --- |
 | `venue_scheduling_rules` | `min_rest_minutes`, `max_daily_minutes`, `max_weekly_minutes` (default 0) |
 | `member_availability` | giorno, fascia, `available` / `unavailable` / `preferred` |
-| `ai_conversations`, `ai_messages` | Chat del Copilot (messaggi cancellati dopo 90 giorni) |
+| `ai_conversations`, `ai_messages` | Chat del Copilot: domande e risposte, con la bozza creata e gli strumenti usati (messaggi cancellati dopo 90 giorni) |
 | `ai_proposals` | Bozza: sede, settimana, versione, stato, `payload` jsonb (turni nuovi, assegnazioni, posti scoperti), `source` (`chat` / `button`) |
 | `week_templates` | Modelli di settimana: sede, nome, turni (giorno della settimana, orari, posti per ruolo; mai persone) |
 | `ai_audit_log` | Registro, non modificabile (12 mesi) |
@@ -281,7 +281,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 ## 15. Requisiti non funzionali
 
 - Primo testo entro 3 s; bozza entro 60 s.
-- Massimo 8 chiamate ai tool per messaggio; timeout 10 s per tool con un nuovo tentativo.
+- Massimo 8 chiamate ai tool per messaggio; timeout 10 s per tool con un nuovo tentativo, solo per le letture (una bozza ripetuta sostituirebbe la prima). Un timeout che resta diventa un errore dello strumento, che il Copilot spiega: la risposta non si interrompe.
 - Limite di messaggi al mese per azienda; costo e token di ogni messaggio nel registro.
 - Server MCP o modello non raggiungibili → risposta fissa "servizio non disponibile".
 - **Grounding nel codice**: in chat arriva solo la risposta finale (la narrazione dei passaggi con strumenti si scarta). Una risposta che parla di turni, team, assenze o ore senza nessuno strumento chiamato nel turno non viene mostrata: l'agente riprova una volta con un'istruzione in più; se risponde ancora a memoria, il manager riceve una frase fissa su cosa sa fare il Copilot (US-05), mai dati inventati.

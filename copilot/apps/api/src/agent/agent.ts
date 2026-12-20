@@ -141,6 +141,61 @@ export function tracing(parent: Context, modelName: string) {
   });
 }
 
+/** Le letture: si possono ripetere senza effetti. Le scritture (bozze) mai. */
+const READ_TOOL = /^klokshift_(list|get|find)_/;
+const TIMEOUT = /timed? ?out|timeout|ETIMEDOUT/i;
+
+/** Lo strumento non ha risposto in tempo (MCP: «Request timed out», o un errore con quella causa). */
+export function isTimeout(failure: unknown): boolean {
+  if (ToolMessage.isInstance(failure)) return failure.status === "error" && TIMEOUT.test(String(failure.content));
+  if (!(failure instanceof Error)) return false;
+  return TIMEOUT.test(failure.message) || (failure.cause !== undefined && isTimeout(failure.cause));
+}
+
+const READ_TIMEOUT =
+  "Lo strumento non ha risposto in tempo, neanche al secondo tentativo. Di' al manager che in questo momento non riesci a leggere i dati e di riprovare tra poco. Non rispondere a memoria.";
+const WRITE_TIMEOUT =
+  "La bozza non ha risposto in tempo: potrebbe essere stata creata lo stesso. Di' al manager di controllare in «Bozze dei turni» prima di chiederla di nuovo.";
+
+/**
+ * Timeout di 10 s per strumento con un nuovo tentativo (specifica §15): una lettura che
+ * non risponde in tempo si ripete una volta. Le scritture no: se la prima bozza fosse
+ * arrivata, la seconda la sostituirebbe. Un timeout che resta diventa un errore dello
+ * strumento, che il modello spiega: senza, l'eccezione usciva dal middleware e la
+ * risposta intera finiva in «Qualcosa è andato storto».
+ */
+export function retryReadsOnTimeout() {
+  return createMiddleware({
+    name: "RetryOnTimeout",
+    wrapToolCall: async (request, handler) => {
+      const read = READ_TOOL.test(request.toolCall.name);
+      const giveUp = () =>
+        new ToolMessage({
+          content: read ? READ_TIMEOUT : WRITE_TIMEOUT,
+          tool_call_id: request.toolCall.id ?? "",
+          name: request.toolCall.name,
+          status: "error",
+        });
+      const attempt = async () => {
+        try {
+          const result = await handler(request);
+          return isTimeout(result) ? null : result;
+        } catch (err) {
+          if (!isTimeout(err)) throw err;
+          return null;
+        }
+      };
+      const first = await attempt();
+      if (first) return first;
+      if (!read) return giveUp();
+      // Nello span dello strumento (tracing, più in alto): si vede che c'è stato un secondo tentativo.
+      trace.getActiveSpan()?.addEvent("copilot.tool_retry");
+      console.warn(JSON.stringify({ event: "copilot.tool_retry", tool: request.toolCall.name }));
+      return (await attempt()) ?? giveUp();
+    },
+  });
+}
+
 const PROPOSE_TOOL = "klokshift_propose_schedule";
 
 function refuse(request: { toolCall: { id?: string; name: string } }, content: string) {
@@ -300,6 +355,8 @@ export function createCopilotAgent({
       toolResultToText,
       templateDaysGuard(userTexts),
       oneProposalPerTurn(),
+      // Il più interno: ripete solo la chiamata al server MCP, non le guardie qui sopra.
+      retryReadsOnTimeout(),
       // Oltre 8 chiamate ai tool in un messaggio l'agente si ferma: niente cicli infiniti.
       // Caso limite: se la nona chiamata arriva insieme a chiamate a tool diversi, il
       // middleware lancia un errore invece di fermarsi; l'endpoint (passo 4) lo trasforma
