@@ -16,9 +16,8 @@
     "test:watch": "vitest",
     "dev:api": "yarn workspace @copilot/api dev",
     "dev:mcp": "yarn workspace @copilot/mcp dev",
-    "redis:up": "docker compose up -d redis",
-    "redis:down": "docker compose down",
     "jaeger:up": "docker compose up -d jaeger",
+    "jaeger:down": "docker compose down",
     "eval": "vitest run --config vitest.eval.config.ts"
   },
   "devDependencies": {

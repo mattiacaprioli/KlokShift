@@ -4,7 +4,7 @@ Ogni scelta tecnica importante è un file numerato: contesto, opzioni, decisione
 
 | ADR | Decisione | Stato |
 | --- | --- | --- |
-| [0001](0001-servizi-su-aws.md) | Servizi Node.js in container su AWS Francoforte | Accettata |
+| [0001](0001-servizi-su-aws.md) | Servizi Node.js in container su AWS Francoforte | Accettata; worker e Redis tolti da 0012 |
 | [0002](0002-verifica-token-jwks.md) | Token verificato con JWKS e RLS con il token dell'utente | Accettata |
 | [0003](0003-identita-della-routine.md) | La routine usa il ruolo Postgres `copilot_worker` | Superata da 0012 |
 | [0004](0004-pianificatore-euristico.md) | Pianificatore euristico deterministico | Accettata |

@@ -164,7 +164,6 @@ export const ERRORS = {
   mcp_unavailable: "Non riesco a leggere i dati di KlokShift in questo momento. Riprova tra poco.",
   too_many_steps: "La domanda richiede troppe ricerche insieme. Prova a chiederla in modo più preciso.",
   internal_error: "Qualcosa è andato storto. Riprova tra poco.",
-  ungrounded: "Per questa domanda non ho letto i dati di KlokShift, quindi non rispondo per non sbagliare. Riprova a chiederla.",
   empty: "Non sono riuscito a scrivere una risposta. Riprova a chiederla in un altro modo.",
 } as const;
 

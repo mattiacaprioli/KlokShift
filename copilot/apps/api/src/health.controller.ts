@@ -5,7 +5,7 @@ export interface HealthStatus {
   service: "copilot-api";
 }
 
-// In M0 risponde solo il servizio; da M1 controlla anche Redis e il server MCP (503 se manca qualcosa).
+// Risponde solo il servizio. Il controllo del server MCP (503 se non risponde) arriva con il rilascio (M6).
 @Controller()
 export class HealthController {
   @Get("health")

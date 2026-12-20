@@ -1,6 +1,6 @@
 # ADR-0001 · Servizi Node.js in container su AWS Francoforte
 
-- **Stato:** accettata · 29 novembre 2026
+- **Stato:** accettata · 29 novembre 2026 · in parte superata da [ADR-0012](0012-settimana-su-richiesta.md): niente worker né Redis
 
 ## Contesto
 

@@ -1,16 +1,7 @@
 # Servizi di supporto per lo sviluppo locale del Copilot.
-# I tre servizi Node (api, worker, mcp) in sviluppo girano con yarn, fuori da Docker.
+# I due servizi Node (api, mcp) in sviluppo girano con yarn, fuori da Docker.
+# Supabase locale ha il suo stack: yarn supabase --workdir copilot/local start.
 services:
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6381:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   # Tracce OpenTelemetry in sviluppo (yarn jaeger:up): interfaccia su http://localhost:16686.
   # Il Copilot le manda solo con OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 nel .env.
   jaeger:

@@ -6,16 +6,15 @@ Assistente AI per chi gestisce i turni. Cosa fa, perché e come è fatto: [docs/
 
 ```
 apps/
-  api/            Nest.js: chat SSE, bozze, approvazioni (M0: solo /health)
-  worker/         BullMQ: routine del giovedì (M4)
-  mcp/            server MCP con i tool di KlokShift (M1)
+  api/            Nest.js: chat SSE, bozze, approvazioni
+  mcp/            server MCP con i tool di KlokShift
 packages/
   contracts/      schemi Zod condivisi, eventi SSE
-  planner/        pianificatore e validatore, funzioni pure (M0: catalogo delle regole)
-  db/             accesso a Supabase con il token dell'utente (M1)
+  planner/        pianificatore e validatore, funzioni pure
+  db/             accesso a Supabase con il token dell'utente
   llm/            interfaccia del modello: Ollama, Mistral (Bedrock da collegare)
   telemetry/      tracce OpenTelemetry, spente di default (ADR-0014)
-evals/            valutazione delle bozze (M5)
+evals/            batteria di domande al Copilot (yarn eval)
 docs/adr/         decisioni tecniche, una per file
 ```
 
@@ -25,7 +24,7 @@ Progetto separato dall'app Expo della radice: ha il suo `package.json` con i wor
 
 - Node.js 22.24 (vedi `.nvmrc`, la usa anche la CI). Almeno 22.15: lo chiede OpenTelemetry
 - yarn 1 (come il resto del repository)
-- Docker, per Redis e (facoltativo) Jaeger
+- Docker, per Supabase in locale e (facoltativo) Jaeger
 
 ## Comandi
 
@@ -35,7 +34,6 @@ yarn install
 cp .env.example .env
 yarn build        # TypeScript con project references (tsc -b)
 yarn test         # vitest su tutti i pacchetti
-yarn redis:up     # Redis in Docker sulla porta 6381
 yarn dev:api      # copilot-api su http://localhost:3100, prova: curl localhost:3100/health
 ```
 

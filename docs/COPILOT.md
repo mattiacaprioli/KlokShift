@@ -273,7 +273,7 @@ Su AWS: ECS Fargate, Secrets Manager (niente Redis: la routine è scartata, ADR-
 | Isolamento | Ogni tool MCP: azienda A non vede B; `scope = selected` non vede altre sedi | Ogni PR |
 | Server MCP | Schemi dei 10 tool, errori come `isError` | Ogni PR |
 | Agente | Scelta dei tool, limiti, "servizio non disponibile" con modello finto | Ogni PR |
-| Eval | `yarn eval` (`copilot/evals`): domande con risposta attesa su un'azienda di prova, vero server MCP, modello del `.env`; controlla strumenti e argomenti, nomi e date, bozze senza violazioni R1–R9. Da estendere a 30 domande e 10 settimane | Prima e dopo ogni modifica a prompt, strumenti o modello; prima di ogni rilascio |
+| Eval | `yarn eval` (`copilot/evals`): domande con risposta attesa su un'azienda di prova, vero server MCP, modello del `.env`; controlla strumenti e argomenti, nomi e date, bozze senza violazioni R1–R9. 30 domande: dati, seguiti, altra sede, permessi mancanti, bozze, fuori ambito, prompt injection. 30/30 con qwen3:8b | Prima e dopo ogni modifica a prompt, strumenti o modello; prima di ogni rilascio |
 | End-to-end | Bozza → apri → approva → assegnazioni nel calendario (Playwright, staging) | Prima di ogni rilascio |
 
 Un rilascio parte solo con eval almeno uguali alla versione precedente.
@@ -284,7 +284,7 @@ Un rilascio parte solo con eval almeno uguali alla versione precedente.
 - Massimo 8 chiamate ai tool per messaggio; timeout 10 s per tool con un nuovo tentativo.
 - Limite di messaggi al mese per azienda; costo e token di ogni messaggio nel registro.
 - Server MCP o modello non raggiungibili → risposta fissa "servizio non disponibile".
-- **Grounding nel codice**: in chat arriva solo la risposta finale (la narrazione dei passaggi con strumenti si scarta); una risposta che parla di turni, team, assenze o ore senza nessuno strumento chiamato nel turno diventa l'errore `ungrounded` e non entra nello storico.
+- **Grounding nel codice**: in chat arriva solo la risposta finale (la narrazione dei passaggi con strumenti si scarta). Una risposta che parla di turni, team, assenze o ore senza nessuno strumento chiamato nel turno non viene mostrata: l'agente riprova una volta con un'istruzione in più; se risponde ancora a memoria, il manager riceve una frase fissa su cosa sa fare il Copilot (US-05), mai dati inventati.
 - I periodi («questa settimana», «questo mese»…) li calcola il codice e li scrive nel prompt: il modello non fa aritmetica sulle date.
 - Una riga JSON per ogni tool chiamato (`copilot.tool_call`: strumento, argomenti, durata, esito, conversazione), mai il risultato.
 - Trace OpenTelemetry per messaggio (ADR-0014): `copilot.reply` → modello e strumenti → server MCP → Supabase, una traccia sola; negli span niente testi, nomi o argomenti. Spente se manca `OTEL_EXPORTER_OTLP_ENDPOINT`.
