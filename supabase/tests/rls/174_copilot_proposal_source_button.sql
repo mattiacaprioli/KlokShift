@@ -3,7 +3,7 @@ begin;
 
 do $$
 declare
-  wk  date := current_date + (8 - extract(isodow from current_date)::int);  -- lunedì prossimo
+  wk  date := public.local_now()::date + (8 - extract(isodow from public.local_now()::date)::int);  -- lunedì prossimo
   ok  jsonb := jsonb_build_object('assignments', '[]'::jsonb, 'uncovered', '[]'::jsonb);
   p1  uuid;
   p2  uuid;

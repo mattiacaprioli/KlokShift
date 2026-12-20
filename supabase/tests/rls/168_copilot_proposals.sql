@@ -6,7 +6,7 @@ grant execute on function pg_temp.count_proposals() to public;
 
 do $$
 declare
-  wk     date := current_date + (8 - extract(isodow from current_date)::int);  -- lunedì prossimo
+  wk     date := public.local_now()::date + (8 - extract(isodow from public.local_now()::date)::int);  -- lunedì prossimo
   emp_v1 uuid;
   draft  uuid;
   pub    uuid;

@@ -21,7 +21,7 @@ grant execute on function pg_temp.assigned(uuid) to public;
 
 do $$
 declare
-  wk      date := current_date + (8 - extract(isodow from current_date)::int);  -- lunedì prossimo
+  wk      date := public.local_now()::date + (8 - extract(isodow from public.local_now()::date)::int);  -- lunedì prossimo
   emp_v1  uuid;
   ow_v1   uuid;
   mar     uuid;
@@ -109,7 +109,7 @@ begin
   -- Settimana già iniziata: scade.
   -- ---------------------------------------------------------------------------
   perform tests.logout();
-  update public.ai_proposals set week_start = current_date - (extract(isodow from current_date)::int - 1) where id = p;
+  update public.ai_proposals set week_start = public.local_now()::date - (extract(isodow from public.local_now()::date)::int - 1) where id = p;
   perform tests.login('Co');
   res := public.apply_copilot_proposal(p);
   perform tests.eq(res ->> 'status', 'expired', 'una bozza della settimana in corso è scaduta');

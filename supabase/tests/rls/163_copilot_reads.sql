@@ -13,8 +13,8 @@ grant execute on function pg_temp.ctx_venue(text) to public;
 
 do $$
 declare
-  d1 date := current_date + 10;
-  d2 date := current_date + 12;
+  d1 date := public.local_now()::date + 10;
+  d2 date := public.local_now()::date + 12;
 begin
   -- Un'assenza di Emma (dipendente di V1), registrata dalla titolare.
   perform tests.login('Ow');
@@ -72,11 +72,11 @@ begin
   -- Ore (get_worked_hours): la RPC della schermata Ore filtra per «Ore» da sé.
   -- ---------------------------------------------------------------------------
   perform tests.login('Co');
-  perform tests.eq((select count(*) from public.get_workspace_hours_summary(tests.id('W1'), current_date - 60, current_date + 1)),
+  perform tests.eq((select count(*) from public.get_workspace_hours_summary(tests.id('W1'), public.local_now()::date - 60, public.local_now()::date + 1)),
     0::bigint, 'Co (senza «Ore») non riceve ore');
 
   perform tests.login('Str');
-  perform tests.eq((select count(*) from public.get_workspace_hours_summary(tests.id('W1'), current_date - 60, current_date + 1)),
+  perform tests.eq((select count(*) from public.get_workspace_hours_summary(tests.id('W1'), public.local_now()::date - 60, public.local_now()::date + 1)),
     0::bigint, 'un estraneo non riceve ore di W1');
 
   perform tests.logout();

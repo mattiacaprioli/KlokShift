@@ -3,7 +3,7 @@ begin;
 
 do $$
 declare
-  this_monday date := current_date - (extract(isodow from current_date)::int - 1);
+  this_monday date := public.local_now()::date - (extract(isodow from public.local_now()::date)::int - 1);
   next_monday date := this_monday + 7;
   empty       constant jsonb := '{"assignments": [], "uncovered": []}';
   n           integer;

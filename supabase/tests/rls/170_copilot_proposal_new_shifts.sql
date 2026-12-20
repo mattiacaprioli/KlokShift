@@ -19,7 +19,7 @@ grant execute on function pg_temp.pranzi() to public;
 
 do $$
 declare
-  wk        date := current_date + (8 - extract(isodow from current_date)::int);  -- lunedì prossimo
+  wk        date := public.local_now()::date + (8 - extract(isodow from public.local_now()::date)::int);  -- lunedì prossimo
   sala      uuid;
   sala_v2   uuid;
   tpl       uuid;
