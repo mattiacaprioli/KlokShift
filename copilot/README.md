@@ -23,7 +23,7 @@ Progetto separato dall'app Expo della radice: ha il suo `package.json` con i wor
 
 ## Requisiti
 
-- Node.js 22.14 (vedi `.nvmrc`, come la CI di KlokShift)
+- Node.js 22.24 (vedi `.nvmrc`, la usa anche la CI). Almeno 22.15: lo chiede OpenTelemetry
 - yarn 1 (come il resto del repository)
 - Docker, per Redis e (facoltativo) Jaeger
 
