@@ -13,6 +13,7 @@ import {
   proposalErrorMessage,
   shiftLabel,
   weekLabel,
+  weekStarted,
 } from "../../web/src/copilot/proposals";
 
 const cena = { date: "2026-12-15", startTime: "18:00", endTime: "23:00", title: "Cena" };
@@ -115,5 +116,13 @@ describe("bozza senza persone", () => {
 
   it("porta alla settimana e alla sede della bozza in Turni", () => {
     expect(planningLink({ weekStart: "2026-12-14", venueId: "v-1" })).toBe("/planning?giorno=2026-12-14&sede=v-1");
+  });
+});
+
+describe("weekStarted", () => {
+  it("la settimana della bozza è iniziata da lunedì a mezzanotte, ora di Roma", () => {
+    expect(weekStarted({ weekStart: "2026-12-21" }, new Date("2026-12-20T22:59:00Z"))).toBe(false); // domenica 23:59 a Roma
+    expect(weekStarted({ weekStart: "2026-12-21" }, new Date("2026-12-20T23:00:00Z"))).toBe(true); // lunedì 00:00 a Roma
+    expect(weekStarted({ weekStart: "2026-12-28" }, new Date("2026-12-23T10:00:00Z"))).toBe(false);
   });
 });

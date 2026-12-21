@@ -79,4 +79,6 @@ export interface ProposalConflict {
 export interface ApproveResult {
   status: "approved" | "partially_approved" | "expired";
   applied: { shiftId: string; venueMemberId: string; assignmentId: string }[];
+  /** Righe saltate perché il turno era già finito (settimana iniziata). */
+  skippedPast?: number[];
 }

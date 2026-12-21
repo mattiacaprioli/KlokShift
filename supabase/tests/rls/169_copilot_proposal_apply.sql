@@ -106,13 +106,13 @@ begin
     'R7,R7,R8', 'martedì pieno (R8); 5 h oltre le 4 h del giorno, martedì e mercoledì (R7)');
 
   -- ---------------------------------------------------------------------------
-  -- Settimana già iniziata: scade.
+  -- Settimana finita: scade (a settimana in corso si approva ancora: test 178).
   -- ---------------------------------------------------------------------------
   perform tests.logout();
-  update public.ai_proposals set week_start = public.local_now()::date - (extract(isodow from public.local_now()::date)::int - 1) where id = p;
+  update public.ai_proposals set week_start = public.local_now()::date - (extract(isodow from public.local_now()::date)::int - 1) - 7 where id = p;
   perform tests.login('Co');
   res := public.apply_copilot_proposal(p);
-  perform tests.eq(res ->> 'status', 'expired', 'una bozza della settimana in corso è scaduta');
+  perform tests.eq(res ->> 'status', 'expired', 'una bozza della settimana scorsa è scaduta');
   perform tests.eq((select status from public.ai_proposals where id = p), 'expired', 'e resta scaduta');
   perform tests.logout();
 end $$;

@@ -17,6 +17,7 @@ import {
   STATUS_TONE,
   uncoveredReasons,
   weekLabel,
+  weekStarted,
 } from "../copilot/proposals";
 import { useProposal, useProposalDecisions } from "../copilot/useProposals";
 import { Button, ButtonLink, PageHeader, Pill, Placeholder, Spinner, Textarea } from "../ui/primitives";
@@ -141,6 +142,9 @@ function ProposalDetail({ api, view }: { api: CopilotApi; view: ProposalView }) 
           restano in bozza finché non li pubblichi.
           {view.newShifts > 0 ? " Approvando nascono anche i turni nuovi, tutti, anche quelli senza persone." : ""} Per
           cambiare orari o note, o mettere tu una persona, approva e poi apri la settimana in Turni.
+          {weekStarted(view)
+            ? " La settimana è già iniziata: i turni già finiti si saltano, gli altri si possono ancora approvare."
+            : ""}
         </p>
       ) : (
         <DecisionNotice view={view} />
@@ -357,7 +361,7 @@ function DecisionNotice({ view }: { view: ProposalView }) {
     partially_approved: `Approvata in parte${when}: le righe scelte sono nei turni in bozza. Pubblicali da Turni quando sei pronto.`,
     rejected: `Rifiutata${when}. I turni non sono cambiati.`,
     superseded: "Il Copilot ha preparato una versione più recente per la stessa settimana: decidi su quella.",
-    expired: "La settimana è iniziata prima della decisione: la bozza è scaduta e i turni non sono cambiati.",
+    expired: "La bozza è scaduta prima della decisione (settimana finita, o turni già tutti passati): i turni non sono cambiati.",
   };
   const approved = view.status === "approved" || view.status === "partially_approved";
   return (

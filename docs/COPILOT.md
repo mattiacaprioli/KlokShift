@@ -237,7 +237,7 @@ copilot/                   progetto Node.js con workspace yarn e yarn.lock propr
 ### ADR-005 · Dove aspetta l'approvazione del manager
 
 - **In parole semplici:** l'agente propone, il manager decide. La proposta non resta "in testa" all'agente: è un preventivo salvato nel database con un'etichetta che dice a che punto è.
-- **Stati:** `pending` → `approved` · `partially_approved` · `rejected` · `superseded` (nuova versione) · `expired` (settimana iniziata). Solo i primi due scrivono assegnazioni, attraverso `apply_copilot_proposal`.
+- **Stati:** `pending` → `approved` · `partially_approved` · `rejected` · `superseded` (nuova versione) · `expired` (settimana finita, o turni scelti già tutti finiti). Solo i primi due scrivono assegnazioni, attraverso `apply_copilot_proposal`. A settimana iniziata la bozza si approva ancora: i turni già finiti si saltano (`skippedPast`) e la bozza risulta approvata in parte.
 - **Perché non LangGraph qui:** la pausa del grafo è legata a una conversazione; la bozza dal pulsante nasce senza conversazione e può essere approvata giorni dopo, da un altro manager. LangGraph resta per i flussi a più passi in chat (US-13).
 - **Test:** approvare dopo un riavvio funziona; due approvazioni insieme → una riesce, l'altra 409; un'assenza nuova tra bozza e approvazione → 409 con i conflitti; una bozza scaduta non si approva.
 

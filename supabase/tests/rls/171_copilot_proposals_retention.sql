@@ -10,7 +10,8 @@ declare
 begin
   -- Fixture diretta (da superuser): una bozza per ogni caso, tutte in V1.
   insert into public.ai_proposals (venue_id, week_start, version, status, payload, created_at, decided_at) values
-    (tests.id('V1'), this_monday,       1, 'pending',            empty, now() - interval '3 days',   null),                         -- settimana iniziata: scade
+    (tests.id('V1'), this_monday - 7,   1, 'pending',            empty, now() - interval '9 days',   null),                         -- settimana finita: scade
+    (tests.id('V1'), this_monday,       1, 'pending',            empty, now() - interval '3 days',   null),                         -- settimana in corso: resta
     (tests.id('V1'), next_monday,       1, 'pending',            empty, now(),                       null),                         -- futura: resta viva
     (tests.id('V1'), this_monday - 70,  1, 'superseded',         empty, now() - interval '40 days',  now() - interval '40 days'),   -- via
     (tests.id('V1'), this_monday - 14,  2, 'expired',            empty, now() - interval '10 days',  now() - interval '10 days'),   -- recente: resta
@@ -21,11 +22,13 @@ begin
   n := private.purge_copilot_proposals();
   perform tests.eq(n, 3, 'cancellate: la sostituita vecchia, l''approvata e la rifiutata di più di un anno');
 
+  perform tests.eq((select status from public.ai_proposals where week_start = this_monday - 7),
+    'expired', 'la bozza della settimana finita è scaduta');
   perform tests.eq((select status from public.ai_proposals where week_start = this_monday),
-    'expired', 'la bozza della settimana già iniziata è scaduta');
+    'pending', 'quella della settimana in corso si può ancora approvare');
   perform tests.eq((select status from public.ai_proposals where week_start = next_monday),
     'pending', 'quella della settimana prossima resta da decidere');
-  perform tests.eq((select count(*)::int from public.ai_proposals), 4, 'restano le recenti e le decisioni dell''ultimo anno');
+  perform tests.eq((select count(*)::int from public.ai_proposals), 5, 'restano le recenti e le decisioni dell''ultimo anno');
 
   -- Appena scaduta non si cancella: ha 30 giorni come le altre.
   perform tests.eq(private.purge_copilot_proposals(), 0, 'una seconda notte non cancella altro');

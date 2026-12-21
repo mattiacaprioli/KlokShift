@@ -169,7 +169,7 @@ export function proposalErrorMessage(error: unknown): string {
       case "proposal_not_pending":
         return "La bozza è già stata decisa, anche da un altro manager.";
       case "proposal_expired":
-        return "La settimana è già iniziata: la bozza è scaduta. Chiedi al Copilot una bozza nuova.";
+        return "I turni scelti sono già tutti finiti: la bozza è scaduta e i turni non sono cambiati.";
       case "proposal_invalid":
         return "La selezione non è valida: ricarica la pagina e riprova.";
       case "not_allowed":
@@ -187,7 +187,11 @@ export function proposalErrorMessage(error: unknown): string {
   return "Il Copilot non risponde in questo momento. Riprova tra poco.";
 }
 
-/** Il lunedì della settimana di `date`, "AAAA-MM-GG" (fuso di Roma). */
+/** La settimana della bozza è già iniziata (fuso di Roma): approvando, i turni già finiti si saltano. */
+export function weekStarted(view: Pick<ProposalView, "weekStart">, now: Date = new Date()): boolean {
+  return mondayOf(now) >= view.weekStart;
+}
+
 /** La settimana della bozza in Turni, sulla sua sede: lì si modificano orari, note e persone. */
 export function planningLink(view: Pick<ProposalView, "weekStart" | "venueId">): string {
   return `/planning?giorno=${view.weekStart}&sede=${view.venueId}`;
@@ -206,6 +210,7 @@ export function uncoveredReasons(view: Pick<ProposalView, "uncovered">): string[
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** Il lunedì della settimana di `date`, "AAAA-MM-GG" (fuso di Roma). */
 export function mondayOf(date: Date): string {
   const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(date);
   const dow = utc(iso).getUTCDay() || 7; // lunedì = 1 … domenica = 7
