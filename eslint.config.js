@@ -17,6 +17,9 @@ module.exports = defineConfig([
       "dist/*",
       // Bundle della dashboard: è output di Vite, non codice sorgente.
       "web/dist/*",
+      // Il Copilot è un progetto a parte (copilot/, ADR-0010): suoi pacchetti e suo
+      // tsconfig. Le regole dell'app Expo non lo risolvono (import/no-unresolved).
+      "copilot/**",
       ".expo/*",
       "node_modules/*",
       "android/*",
